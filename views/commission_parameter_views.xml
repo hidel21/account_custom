@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_commission_parameter_tree_concept" model="ir.ui.view">
+        <field name="name">commission.parameter.list.concept</field>
+        <field name="model">commission.parameter</field>
+        <field name="inherit_id" ref="intelli_commision.view_commission_parameter_tree"/>
+        <field name="arch" type="xml">
+            <field name="name" position="before">
+                <field name="sequence" widget="handle"/>
+            </field>
+            <field name="name" position="after">
+                <field name="concept"/>
+                <field name="active" widget="boolean_toggle"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_commission_parameter_form_concept" model="ir.ui.view">
+        <field name="name">commission.parameter.form.concept</field>
+        <field name="model">commission.parameter</field>
+        <field name="inherit_id" ref="intelli_commision.view_commission_parameter_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <group>
+                    <field name="concept"/>
+                    <field name="sequence"/>
+                    <field name="active" widget="boolean_toggle"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_commission_parameter_search_concept" model="ir.ui.view">
+        <field name="name">commission.parameter.search.concept</field>
+        <field name="model">commission.parameter</field>
+        <field name="inherit_id" ref="intelli_commision.view_commission_parameter_search"/>
+        <field name="arch" type="xml">
+            <field name="name" position="after">
+                <field name="concept"/>
+                <filter name="filter_inactive" string="Archivados"
+                        domain="[('active', '=', False)]"/>
+                <separator/>
+                <filter name="filter_no_concept" string="Sin concepto"
+                        domain="[('concept', '=', False)]"/>
+                <group expand="0" string="Agrupar por">
+                    <filter name="group_concept" string="Concepto"
+                            context="{'group_by': 'concept'}"/>
+                </group>
+            </field>
+        </field>
+    </record>
+
+</odoo>

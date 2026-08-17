@@ -1,0 +1,50 @@
+{
+    'name': "Account Custom - Intelli Next",
+    'summary': "Desarrollos contables personalizados de Intelli Next",
+    'description': """
+Desarrollos contables a medida de Intelli Next
+==============================================
+
+Módulo contenedor de las personalizaciones contables de Intelli Next. Todo se
+implementa por herencia: no se modifica ningún otro módulo custom.
+
+Contenido actual — desglose de comisiones
+-----------------------------------------
+
+El módulo ``intelli_commision`` calcula la comisión recorriendo las reglas de
+cada producto, pero solo persiste el importe final sumado: la base sobre la que
+se calculó, el porcentaje aplicado y la regla que originó cada importe se
+descartan. Eso obligaba a llevar el detalle en una hoja de cálculo aparte.
+
+Aquí se añade:
+
+* ``invoice.commission.detail`` — una fila por (empleado × línea de factura ×
+  regla), con concepto, base, método, porcentaje e importe. Es el desglose que
+  antes se llevaba en Excel.
+* Concepto normalizado en ``commission.parameter``, separado del nombre libre
+  donde hoy conviven concepto y tarifa.
+* Base de la comisión y porcentaje efectivo en la línea de comisión, visibles en
+  el Reporte de Comisiones.
+* Periodo (mes y año) que se liquida, para las comisiones de licenciamiento.
+""",
+    'author': "Hidelberg Martinez",
+    'website': "https://intelli-next.com",
+    'category': 'Accounting/Accounting',
+    'version': '18.0.1.0.0',
+    'license': 'LGPL-3',
+    'depends': [
+        'account',
+        'intelli_commision',
+    ],
+    'data': [
+        'security/ir.model.access.csv',
+        'views/commission_parameter_views.xml',
+        'views/invoice_commission_detail_views.xml',
+        'views/invoice_commission_line_views.xml',
+        'views/account_move_views.xml',
+    ],
+    'post_init_hook': 'post_init_hook',
+    'installable': True,
+    'application': False,
+    'auto_install': False,
+}
