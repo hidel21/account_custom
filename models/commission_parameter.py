@@ -31,9 +31,38 @@ class CommissionParameter(models.Model):
         index=True,
         help="Tipo de comisión al que corresponde este parámetro. Permite "
              "agrupar y filtrar por concepto sin depender del nombre libre.")
+    # La condición de año no está en el módulo original: allí "Año 1" y
+    # "Año 2+" solo se distinguen por el nombre y los elige una persona a mano.
+    # Estos dos campos permiten declararlo como dato, para poder avisar y
+    # sugerir. Ambos a 0 significa "sin condición", que es como se comporta
+    # todo mientras nadie los rellene.
+    year_from = fields.Integer(
+        string='Desde el año',
+        help="Primer año de relación con el cliente en el que aplica este "
+             "parámetro. 0 = sin límite inferior.")
+    year_to = fields.Integer(
+        string='Hasta el año',
+        help="Último año de relación en el que aplica. 0 = sin límite "
+             "superior, es decir 'de ese año en adelante'.")
+
     sequence = fields.Integer(string='Secuencia', default=10)
     active = fields.Boolean(
         string='Activo', default=True,
         help="Desmarque para retirar un parámetro del uso sin borrarlo. Los "
              "parámetros archivados siguen visibles en las comisiones "
              "históricas que los referencian.")
+
+    def has_year_condition(self):
+        self.ensure_one()
+        return bool(self.year_from or self.year_to)
+
+    def matches_year(self, year):
+        """¿Aplica este parámetro a un cliente que va por su año ``year``?"""
+        self.ensure_one()
+        if not year or not self.has_year_condition():
+            return True
+        if self.year_from and year < self.year_from:
+            return False
+        if self.year_to and year > self.year_to:
+            return False
+        return True

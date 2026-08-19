@@ -12,12 +12,7 @@
                  comisión, arriba de la pestaña: es donde se rellena a mano. -->
             <xpath expr="//page[@name='commision']//field[@name='commission_payment_date']"
                    position="after">
-                <group col="4">
-                    <field name="commission_period_month"
-                           readonly="commission_state == 'paid'"/>
-                    <field name="commission_period_year"
-                           readonly="commission_state == 'paid'"/>
-                </group>
+                <field name="commission_period" readonly="1"/>
             </xpath>
 
             <!-- Columnas de control en la lista de empleados. Se mantiene
@@ -27,6 +22,10 @@
                 <field name="concept_summary" width="15%" readonly="1" optional="show"/>
                 <field name="commission_base" width="12%" readonly="1" optional="show"/>
                 <field name="effective_percentage" width="8%" readonly="1" optional="show"/>
+                <field name="percentage_summary" width="15%" readonly="1" optional="show"/>
+                <field name="param_suggestion" width="15%" readonly="1" optional="hide"/>
+                <field name="param_alert" width="20%" readonly="1" optional="show"
+                       decoration-warning="param_alert"/>
             </xpath>
 
             <!-- El desglose por concepto, en plano y bajo la lista de

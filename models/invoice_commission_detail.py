@@ -132,15 +132,9 @@ class InvoiceCommissionDetail(models.Model):
         related='commission_line_id.payment_date_invoice',
         store=True)
 
-    period_month = fields.Selection(
-        selection=lambda self: self.env['invoice.commission.line']._period_month_selection(),
-        string='Mes Periodo',
-        related='commission_line_id.period_month',
-        store=True)
-
-    period_year = fields.Integer(
-        string='Año Periodo',
-        related='commission_line_id.period_year',
+    period = fields.Integer(
+        string='Periodo',
+        related='commission_line_id.period',
         store=True)
 
     state = fields.Selection(

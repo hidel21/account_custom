@@ -11,6 +11,8 @@
             </field>
             <field name="name" position="after">
                 <field name="concept"/>
+                <field name="year_from" optional="show"/>
+                <field name="year_to" optional="show"/>
                 <field name="active" widget="boolean_toggle"/>
             </field>
         </field>
@@ -26,6 +28,11 @@
                     <field name="concept"/>
                     <field name="sequence"/>
                     <field name="active" widget="boolean_toggle"/>
+                </group>
+                <group string="Condición de año"
+                       help="Déjelos a 0 si este parámetro no depende de la antigüedad del cliente.">
+                    <field name="year_from"/>
+                    <field name="year_to"/>
                 </group>
             </xpath>
         </field>

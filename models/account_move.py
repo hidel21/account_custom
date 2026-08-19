@@ -1,4 +1,10 @@
+import logging
+
+from dateutil.relativedelta import relativedelta
+
 from odoo import api, fields, models
+
+_logger = logging.getLogger(__name__)
 
 # Clave con la que se pasa el acumulador de detalle a través del contexto.
 #
@@ -13,17 +19,25 @@ DETAIL_SINK = 'commission_detail_sink'
 class AccountMove(models.Model):
     _inherit = 'account.move'
 
-    commission_period_month = fields.Selection(
-        selection=lambda self: self.env['invoice.commission.line']._period_month_selection(),
-        string='Mes Periodo Comisión',
+    commission_period = fields.Integer(
+        string='Periodo',
+        compute='_compute_client_history',
+        store=True,
+        index=True,
         copy=False,
-        help="Mes que se liquida a los vendedores por esta factura. Se usa "
-             "sobre todo en licenciamiento, donde el periodo facturado no "
-             "coincide con la fecha de emisión.")
+        help="Número de orden de esta factura dentro de las de su cliente: 1 "
+             "es la primera que se le emitió, 2 la segunda, y así. Es lo que "
+             "distingue un licenciamiento de año 1 de una renovación.")
 
-    commission_period_year = fields.Integer(
-        string='Año Periodo Comisión',
-        copy=False)
+    commission_client_year = fields.Integer(
+        string='Año del Cliente',
+        compute='_compute_client_history',
+        store=True,
+        copy=False,
+        help="Años cumplidos de relación con el cliente en el momento de esta "
+             "factura: 1 durante los doce meses siguientes a su primera "
+             "factura, 2 en los doce siguientes, y así. Es el número que "
+             "distingue un licenciamiento de año 1 de una renovación.")
 
     # El desglose de todas las líneas de comisión de la factura, en plano.
     # Se apoya en que invoice.commission.detail.invoice_id es un related
@@ -37,35 +51,154 @@ class AccountMove(models.Model):
              "con los que se calculó cada comisión.")
 
     # ------------------------------------------------------------------
-    # Propagación del periodo
+    # Periodo del cliente
     # ------------------------------------------------------------------
 
-    def write(self, vals):
-        """Propaga el periodo a las líneas de comisión ya existentes.
+    @api.depends('commercial_partner_id', 'company_id', 'invoice_date',
+                 'move_type', 'state')
+    def _compute_client_history(self):
+        """Posición de la factura y año de relación, en una sola pasada.
 
-        El periodo se rellena a mano y a menudo después de haber calculado, así
-        que no basta con asignarlo durante el cálculo.
+        Se agrupa por (compañía, cliente) y se pide una sola vez la lista
+        ordenada de sus facturas, de modo que renumerar miles de facturas
+        cueste una consulta por cliente y no una por factura.
+
+        Se usa ``sudo`` a propósito: el número debe ser el mismo lo lea quien
+        lo lea, y la compañía ya se acota de forma explícita en el dominio.
         """
-        res = super().write(vals)
+        grouped = {}
+        for move in self:
+            # Solo cuentan las facturas de cliente validadas: un borrador
+            # todavía no es una factura y una cancelada dejó de serlo. Las
+            # que no cuentan se quedan en 0, que se lee como "sin periodo" y
+            # no como una posición real.
+            if (move.move_type != 'out_invoice'
+                    or move.state != 'posted'
+                    or not move.commercial_partner_id):
+                move.commission_period = 0
+                move.commission_client_year = 0
+                continue
+            key = (move.company_id.id, move.commercial_partner_id.id)
+            grouped[key] = grouped.get(key, self.browse()) | move
 
-        # Solo se propagan las claves realmente presentes, para no borrar el
-        # año al cambiar únicamente el mes.
-        field_map = {
-            'commission_period_month': 'period_month',
-            'commission_period_year': 'period_year',
+        for (company_id, partner_id), moves in grouped.items():
+            siblings = self.sudo().search(
+                [
+                    ('company_id', '=', company_id),
+                    ('commercial_partner_id', '=', partner_id),
+                    ('move_type', '=', 'out_invoice'),
+                    ('state', '=', 'posted'),
+                ],
+                order='invoice_date asc, id asc')
+            position = {
+                move_id: index
+                for index, move_id in enumerate(siblings.ids, start=1)
+            }
+            primera = siblings[:1].invoice_date
+            for move in moves:
+                move.commission_period = position.get(move._origin.id, 0)
+                if primera and move.invoice_date:
+                    move.commission_client_year = relativedelta(
+                        move.invoice_date, primera).years + 1
+                else:
+                    move.commission_client_year = 0
+
+    # ------------------------------------------------------------------
+    # Mantenimiento en lote (acciones planificadas, se lanzan a mano)
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _cron_recompute_commission_periods(self):
+        """Renumera el periodo de todas las facturas de cliente.
+
+        Hace falta porque el periodo de una factura depende de sus hermanas:
+        al dar de alta una factura con fecha anterior, todas las posteriores
+        de ese cliente se desplazan una posición, y eso Odoo no puede
+        recalcularlo solo.
+        """
+        moves = self.sudo().search([('move_type', '=', 'out_invoice')])
+        for name in ('commission_period', 'commission_client_year'):
+            self.env.add_to_compute(self._fields[name], moves)
+        moves.flush_recordset(['commission_period', 'commission_client_year'])
+        _logger.info(
+            "account_custom: periodo y año de relación renumerados en %s "
+            "facturas de cliente.",
+            len(moves))
+        return len(moves)
+
+    @api.model
+    def _cron_recompute_commissions(self, limit=None, only_missing_detail=True):
+        """Recalcula comisiones en lote. Pensada para lanzarse a mano.
+
+        Por defecto solo toca las facturas cuya comisión está calculada pero
+        **no tiene desglose**, que son las anteriores a este módulo: es la
+        puesta al día, no un recálculo general. Con
+        ``only_missing_detail=False`` recalcula todas las calculadas.
+
+        Nunca toca una factura con alguna comisión ya **pagada**: cambiarle el
+        importe falsearía la nómina en la que se liquidó.
+
+        Ojo: recalcular aplica las tarifas *actuales* del producto, así que un
+        importe antiguo puede moverse. Por eso se registra en el log cada
+        cambio, con el importe anterior y el nuevo.
+        """
+        candidates = self.search(
+            [('state', '=', 'posted'), ('commission_state', '=', 'calculated')],
+            order='invoice_date asc, id asc')
+
+        skipped_paid = processed = failed = 0
+        changes = []
+        for move in candidates:
+            lines = move.commission_line_ids
+            if not lines:
+                continue
+            if any(line.state == 'paid' for line in lines):
+                skipped_paid += 1
+                continue
+            if only_missing_detail and lines.detail_ids:
+                continue
+
+            before = {line.id: line.commission_amount for line in lines}
+            try:
+                # Un savepoint por factura: si una falla, el lote continúa.
+                with self.env.cr.savepoint():
+                    move.compute_commision_invoice()
+            except Exception as err:  # noqa: BLE001 - se registra y se sigue
+                failed += 1
+                _logger.warning(
+                    "account_custom: no se pudo recalcular %s: %s",
+                    move.name, err)
+                continue
+
+            processed += 1
+            for line in move.commission_line_ids:
+                previous = before.get(line.id)
+                if previous is None:
+                    continue
+                if move.currency_id.compare_amounts(
+                        line.commission_amount, previous) != 0:
+                    changes.append((move.name, line.employee_id.name,
+                                    previous, line.commission_amount))
+
+            if limit and processed >= limit:
+                break
+
+        _logger.info(
+            "account_custom: recálculo en lote — %s facturas recalculadas, "
+            "%s omitidas por tener comisiones pagadas, %s con error, "
+            "%s importes modificados.",
+            processed, skipped_paid, failed, len(changes))
+        for name, employee, previous, current in changes:
+            _logger.warning(
+                "account_custom: %s — %s: %s → %s",
+                name, employee or '?', previous, current)
+
+        return {
+            'processed': processed,
+            'skipped_paid': skipped_paid,
+            'failed': failed,
+            'changes': changes,
         }
-        line_vals = {
-            line_field: vals[move_field]
-            for move_field, line_field in field_map.items()
-            if move_field in vals
-        }
-        if line_vals:
-            # Las comisiones ya pagadas no se tocan: cambiarles el periodo
-            # falsearía la nómina en la que se liquidaron.
-            lines = self.commission_line_ids.filtered(lambda l: l.state != 'paid')
-            if lines:
-                lines.write(line_vals)
-        return res
 
     # ------------------------------------------------------------------
     # Cálculo con captura del desglose
@@ -146,12 +279,5 @@ class AccountMove(models.Model):
         self.commission_line_ids.detail_ids.unlink()
         if sink:
             self.env['invoice.commission.detail'].create(sink)
-
-        # El periodo de la factura se propaga a las líneas recién calculadas.
-        if self.commission_period_month or self.commission_period_year:
-            self.commission_line_ids.write({
-                'period_month': self.commission_period_month or False,
-                'period_year': self.commission_period_year or 0,
-            })
 
         return res

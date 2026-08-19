@@ -1,4 +1,5 @@
 from odoo import api, fields, models
+from odoo.tools.misc import formatLang
 
 from .commission_parameter import COMMISSION_CONCEPTS
 
@@ -30,29 +31,96 @@ class InvoiceCommissionLine(models.Model):
              "conceptos con tarifas distintas, es el porcentaje medio "
              "resultante; el detalle por concepto está en el desglose.")
 
+    percentage_summary = fields.Char(
+        string='Porcentajes',
+        compute='_compute_percentage_summary',
+        store=True,
+        help="Tarifa con la que se calculó cada concepto. Cuando la línea "
+             "agrupa varios, el % Efectivo es la media ponderada y aquí están "
+             "los porcentajes de los que sale.")
+
     concept_summary = fields.Char(
         string='Concepto',
         compute='_compute_concept_summary',
         store=True,
         help="Conceptos incluidos en esta línea de comisión.")
 
-    period_month = fields.Selection(
-        selection='_period_month_selection',
-        string='Mes Periodo',
-        help="Mes que se está liquidando. Relevante sobre todo en "
-             "licenciamiento, donde la factura puede cubrir un periodo "
-             "distinto del de emisión.")
+    client_year = fields.Integer(
+        string='Año del Cliente',
+        related='invoice_id.commission_client_year',
+        store=True,
+        help="Años cumplidos de relación con el cliente cuando se emitió la "
+             "factura.")
 
-    period_year = fields.Integer(string='Año Periodo')
+    param_alert = fields.Char(
+        string='Aviso',
+        compute='_compute_param_alert',
+        help="Avisa, sin impedir nada, cuando los parámetros elegidos no "
+             "encajan con el año de relación del cliente.")
 
-    @api.model
-    def _period_month_selection(self):
-        return [
-            ('01', 'Enero'), ('02', 'Febrero'), ('03', 'Marzo'),
-            ('04', 'Abril'), ('05', 'Mayo'), ('06', 'Junio'),
-            ('07', 'Julio'), ('08', 'Agosto'), ('09', 'Septiembre'),
-            ('10', 'Octubre'), ('11', 'Noviembre'), ('12', 'Diciembre'),
-        ]
+    param_suggestion = fields.Char(
+        string='Sugerencia',
+        compute='_compute_param_alert',
+        help="Parámetros con condición de año que sí corresponden a este "
+             "cliente. Es una sugerencia: la elección sigue siendo manual.")
+
+    period = fields.Integer(
+        string='Periodo',
+        related='invoice_id.commission_period',
+        store=True,
+        index=True,
+        help="Número de orden de la factura dentro de las de su cliente. "
+             "Se almacena para poder agrupar y ordenar el reporte por él.")
+
+    @api.depends('params_ids', 'available_param_ids', 'client_year')
+    def _compute_param_alert(self):
+        """Contrasta los parámetros elegidos con el año del cliente.
+
+        Todo esto solo entra en juego si alguien ha rellenado la condición de
+        año en los parámetros. Mientras estén a 0, ni avisa ni sugiere: el
+        módulo se comporta exactamente como antes.
+        """
+        for line in self:
+            year = line.client_year
+            con_condicion = line.params_ids.filtered(
+                lambda p: p.has_year_condition())
+
+            avisos = []
+            if len(con_condicion) > 1:
+                # Es el caso real detectado: las reglas no se excluyen, se
+                # suman, así que marcar los dos paga la suma de ambos.
+                avisos.append(
+                    "Hay %s parámetros con condición de año elegidos a la vez "
+                    "(%s); sus comisiones se suman." % (
+                        len(con_condicion),
+                        ', '.join(con_condicion.mapped('name'))))
+            if year:
+                fuera = con_condicion.filtered(lambda p: not p.matches_year(year))
+                if fuera:
+                    avisos.append(
+                        "El cliente va por su año %s y no corresponde: %s." % (
+                            year, ', '.join(fuera.mapped('name'))))
+            line.param_alert = ' '.join(avisos) or False
+
+            if year and line.available_param_ids:
+                aplican = line.available_param_ids.filtered(
+                    lambda p: p.has_year_condition() and p.matches_year(year))
+                line.param_suggestion = ', '.join(aplican.mapped('name')) or False
+            else:
+                line.param_suggestion = False
+
+    @api.onchange('params_ids', 'employee_id')
+    def _onchange_params_year(self):
+        """Aviso no bloqueante al elegir los parámetros."""
+        if self.param_alert:
+            return {
+                'warning': {
+                    'title': "Revise los parámetros",
+                    'message': self.param_alert + (
+                        "\n\nSugerencia: %s" % self.param_suggestion
+                        if self.param_suggestion else ''),
+                },
+            }
 
     @api.depends('detail_ids.base_amount')
     def _compute_commission_base(self):
@@ -67,6 +135,32 @@ class InvoiceCommissionLine(models.Model):
                     line.commission_amount / line.commission_base * 100.0)
             else:
                 line.effective_percentage = 0.0
+
+    @api.depends('detail_ids.concept', 'detail_ids.percentage',
+                 'detail_ids.calculation_method', 'detail_ids.fixed_amount',
+                 'detail_ids.parameter_id')
+    def _compute_percentage_summary(self):
+        # Se recorre el desglose y no los parámetros: un mismo parámetro tiene
+        # tarifas distintas según el producto y el departamento, así que el
+        # único porcentaje real es el que quedó registrado al calcular.
+        concept_labels = dict(COMMISSION_CONCEPTS)
+        for line in self:
+            parts = []
+            for detail in line.detail_ids:
+                label = (concept_labels.get(detail.concept)
+                         or detail.parameter_id.name
+                         or 'Sin concepto')
+                if detail.calculation_method == 'fixed':
+                    rate = '%s fijo' % formatLang(self.env, detail.fixed_amount)
+                else:
+                    rate = '%s%%' % formatLang(self.env, detail.percentage)
+                entry = '%s %s' % (label, rate)
+                # Se repiten en cuanto hay varios productos del mismo concepto.
+                # Dos tarifas distintas para un mismo concepto sí se conservan:
+                # es justo lo que delata un parámetro duplicado.
+                if entry not in parts:
+                    parts.append(entry)
+            line.percentage_summary = ', '.join(parts) or False
 
     @api.depends('detail_ids.concept', 'params_ids')
     def _compute_concept_summary(self):
