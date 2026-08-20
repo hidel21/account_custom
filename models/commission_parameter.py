@@ -31,6 +31,13 @@ class CommissionParameter(models.Model):
         index=True,
         help="Tipo de comisión al que corresponde este parámetro. Permite "
              "agrupar y filtrar por concepto sin depender del nombre libre.")
+    counts_for_period = fields.Boolean(
+        string='Cuenta para el periodo',
+        help="Marque las tarifas de licenciamiento. El periodo de una factura "
+             "es su número de orden entre las facturas del cliente que llevan "
+             "algún producto con una tarifa marcada aquí. Las de hardware, "
+             "instalación o soporte no deben contar.")
+
     # La condición de año no está en el módulo original: allí "Año 1" y
     # "Año 2+" solo se distinguen por el nombre y los elige una persona a mano.
     # Estos dos campos permiten declararlo como dato, para poder avisar y

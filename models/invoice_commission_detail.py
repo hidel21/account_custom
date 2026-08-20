@@ -56,10 +56,13 @@ class InvoiceCommissionDetail(models.Model):
         selection=[
             ('base', 'Base'),
             ('utility', 'Utilidad Producto'),
+            ('margin', 'Margen del Proyecto'),
         ],
         string='Base de Cálculo',
-        help="Sobre qué se calculó: Base es el subtotal de la línea; Utilidad "
-             "es el subtotal menos el coste del producto.")
+        help="Sobre qué se calculó. Base es el subtotal de la línea; Utilidad "
+             "es el subtotal menos el coste del producto; Margen del Proyecto "
+             "es lo cobrado menos la inversión imputada a la cuenta analítica, "
+             "y si no hubo inversión equivale a Base.")
 
     calculation_method = fields.Selection(
         selection=[

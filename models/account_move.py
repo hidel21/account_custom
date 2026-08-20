@@ -25,19 +25,20 @@ class AccountMove(models.Model):
         store=True,
         index=True,
         copy=False,
-        help="Número de orden de esta factura dentro de las de su cliente: 1 "
-             "es la primera que se le emitió, 2 la segunda, y así. Es lo que "
-             "distingue un licenciamiento de año 1 de una renovación.")
+        help="Número de orden de esta factura entre las facturas de "
+             "licenciamiento de su cliente: 1 es la primera que se le emitió, "
+             "2 la segunda, y así. Las facturas que no llevan licenciamiento "
+             "no cuentan y se quedan en 0.")
 
     commission_client_year = fields.Integer(
         string='Año del Cliente',
         compute='_compute_client_history',
         store=True,
         copy=False,
-        help="Años cumplidos de relación con el cliente en el momento de esta "
-             "factura: 1 durante los doce meses siguientes a su primera "
-             "factura, 2 en los doce siguientes, y así. Es el número que "
-             "distingue un licenciamiento de año 1 de una renovación.")
+        help="Años cumplidos desde la primera factura de licenciamiento del "
+             "cliente: 1 durante los doce meses siguientes, 2 en los doce "
+             "siguientes, y así. Es el número que distingue un licenciamiento "
+             "de año 1 de una renovación.")
 
     # El desglose de todas las líneas de comisión de la factura, en plano.
     # Se apoya en que invoice.commission.detail.invoice_id es un related
@@ -54,8 +55,20 @@ class AccountMove(models.Model):
     # Periodo del cliente
     # ------------------------------------------------------------------
 
+    @api.model
+    def _period_product_templates(self):
+        """Productos cuyas facturas cuentan para el periodo.
+
+        Se deducen de las tarifas marcadas como «Cuenta para el periodo», de
+        modo que ampliar o reducir lo que cuenta sea marcar una casilla y no
+        tocar el cálculo.
+        """
+        rules = self.env['product.commission.line'].sudo().search(
+            [('parameter_id.counts_for_period', '=', True)])
+        return rules.product_tmpl_id
+
     @api.depends('commercial_partner_id', 'company_id', 'invoice_date',
-                 'move_type', 'state')
+                 'move_type', 'state', 'invoice_line_ids.product_id')
     def _compute_client_history(self):
         """Posición de la factura y año de relación, en una sola pasada.
 
@@ -66,6 +79,16 @@ class AccountMove(models.Model):
         Se usa ``sudo`` a propósito: el número debe ser el mismo lo lea quien
         lo lea, y la compañía ya se acota de forma explícita en el dominio.
         """
+        templates = self._period_product_templates()
+        if not templates:
+            _logger.warning(
+                "account_custom: ninguna tarifa está marcada como «Cuenta "
+                "para el periodo», así que no se puede numerar nada.")
+            for move in self:
+                move.commission_period = 0
+                move.commission_client_year = 0
+            return
+
         grouped = {}
         for move in self:
             # Solo cuentan las facturas de cliente validadas: un borrador
@@ -88,6 +111,8 @@ class AccountMove(models.Model):
                     ('commercial_partner_id', '=', partner_id),
                     ('move_type', '=', 'out_invoice'),
                     ('state', '=', 'posted'),
+                    ('invoice_line_ids.product_id.product_tmpl_id',
+                     'in', templates.ids),
                 ],
                 order='invoice_date asc, id asc')
             position = {
@@ -96,8 +121,11 @@ class AccountMove(models.Model):
             }
             primera = siblings[:1].invoice_date
             for move in moves:
-                move.commission_period = position.get(move._origin.id, 0)
-                if primera and move.invoice_date:
+                # Si no está en la lista es que no lleva licenciamiento: no
+                # ocupa posición y tampoco tiene año de licencia.
+                posicion = position.get(move._origin.id, 0)
+                move.commission_period = posicion
+                if posicion and primera and move.invoice_date:
                     move.commission_client_year = relativedelta(
                         move.invoice_date, primera).years + 1
                 else:
@@ -211,6 +239,73 @@ class AccountMove(models.Model):
         return super(
             AccountMove, self.with_context(**{DETAIL_SINK: sink})
         ).compute_commision_invoice()
+
+    def _calculate_base_amount(self, inv_line, rule):
+        """Añade el margen del proyecto a las dos bases del módulo original."""
+        if rule.application_method == 'margin':
+            return self._get_project_margin(inv_line)
+        return super()._calculate_base_amount(inv_line, rule)
+
+    def _get_project_margin(self, inv_line):
+        """Lo cobrado en esta línea menos la inversión imputada al proyecto.
+
+        La inversión son los costes que las facturas de proveedor dejaron en
+        la cuenta analítica de la línea. Si no hubo ninguno —porque el
+        proyecto no generó gastos de inversión, o porque la línea ni siquiera
+        lleva cuenta analítica—, no hay nada que restar y la comisión sale
+        sobre lo cobrado, igual que con el método "Base".
+        """
+        return inv_line.price_subtotal - self._get_project_investment(inv_line)
+
+    def _get_project_investment(self, inv_line):
+        """Parte de la inversión del proyecto que le toca a esta línea.
+
+        Solo se miran los apuntes analíticos negativos, que son los gastos.
+        Los ingresos no se tocan: lo cobrado ya sale del subtotal de la propia
+        línea, y contarlo dos veces falsearía el margen.
+
+        Cuando varias líneas facturadas apuntan al mismo proyecto, la
+        inversión se **reparte** entre ellas en proporción a lo que factura
+        cada una. Si no se repartiera, cada línea se restaría el gasto entero
+        y el margen saldría negativo tantas veces como líneas hubiera. Así, la
+        suma de las bases de todas las líneas del proyecto es exactamente el
+        margen del proyecto.
+
+        El reparto usa el subtotal de cada línea sin ponderar por su
+        porcentaje de distribución, algo que solo difiere si una línea se
+        reparte entre varios proyectos a la vez.
+        """
+        distribution = inv_line.analytic_distribution or {}
+        if not distribution:
+            return 0.0
+
+        AnalyticLine = self.env['account.analytic.line'].sudo()
+        MoveLine = self.env['account.move.line'].sudo()
+        investment = 0.0
+        for key, percentage in distribution.items():
+            # Una clave puede referirse a varias cuentas a la vez ("5,7").
+            account_ids = [int(part) for part in str(key).split(',') if part]
+            if not account_ids:
+                continue
+
+            costs = AnalyticLine.search([
+                ('account_id', 'in', account_ids),
+                ('amount', '<', 0),
+            ])
+            total_cost = -sum(costs.mapped('amount'))
+            if not total_cost:
+                continue
+
+            peers = MoveLine.search([
+                ('distribution_analytic_account_ids', 'in', account_ids),
+                ('move_id.move_type', '=', 'out_invoice'),
+                ('move_id.state', '=', 'posted'),
+                ('display_type', '=', 'product'),
+            ])
+            billed = sum(peers.mapped('price_subtotal'))
+            share = (inv_line.price_subtotal / billed) if billed else 1.0
+            investment += total_cost * share * (percentage or 0.0) / 100.0
+        return investment
 
     def _distribute_commission(self, commission_amount, rule, line_commissions, inv_line):
         """Reparte la comisión (lógica original) y anota el desglose.

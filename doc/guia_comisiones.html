@@ -1,0 +1,617 @@
+<title>Comisiones paso a paso</title>
+<style>
+  :root {
+    --paper:#F4F2F4; --surface:#FFFFFF; --surface-2:#EFEBF0; --ink:#1B161D;
+    --ink-muted:#665D6B; --ink-faint:#8E8694; --accent:#6B4463; --accent-bg:#F2E9EF;
+    --rule:#DED7DD; --ok:#1C6B52; --ok-bg:#E4F1EB; --warn:#8A5A0F; --warn-bg:#F7EEDD;
+    --risk:#9B2C2C; --risk-bg:#F8E7E5;
+    --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --paper:#17131A; --surface:#201A22; --surface-2:#29222B; --ink:#EAE3EA;
+    --ink-muted:#B0A6B4; --ink-faint:#857C8B; --accent:#C79BBB; --accent-bg:#2E2231;
+    --rule:#362E39; --ok:#6CC7A1; --ok-bg:#1B2C26; --warn:#D9A34A; --warn-bg:#2E2618;
+    --risk:#E38B8B; --risk-bg:#33201F; } }
+  :root[data-theme="dark"] {
+    --paper:#17131A; --surface:#201A22; --surface-2:#29222B; --ink:#EAE3EA;
+    --ink-muted:#B0A6B4; --ink-faint:#857C8B; --accent:#C79BBB; --accent-bg:#2E2231;
+    --rule:#362E39; --ok:#6CC7A1; --ok-bg:#1B2C26; --warn:#D9A34A; --warn-bg:#2E2618;
+    --risk:#E38B8B; --risk-bg:#33201F; }
+
+  * { box-sizing:border-box; }
+  body { background:var(--paper); color:var(--ink); font-family:var(--sans);
+         font-size:17px; line-height:1.65; margin:0; padding:0 1.25rem 5rem;
+         -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:50rem; margin:0 auto; }
+  .prose { max-width:38rem; }
+
+  header.masthead { padding:3.5rem 0 1.75rem; border-bottom:2px solid var(--ink);
+                    display:flex; flex-direction:column; gap:.8rem; }
+  .eyebrow { font-family:var(--mono); font-size:.72rem; letter-spacing:.14em;
+             text-transform:uppercase; color:var(--accent); margin:0; }
+  h1 { font-family:var(--serif); font-weight:400; font-size:clamp(2.1rem,6vw,3rem);
+       line-height:1.08; margin:0; text-wrap:balance; letter-spacing:-.01em; }
+  .standfirst { margin:0; color:var(--ink-muted); font-size:1.1rem; max-width:36rem; }
+
+  .intro { background:var(--surface); border:1px solid var(--rule); padding:1.25rem 1.4rem;
+           margin-top:1.5rem; }
+  .intro h3 { margin:0 0 .4rem; font-size:1rem; }
+  .intro p { margin:0 0 .6rem; color:var(--ink-muted); font-size:.97rem; }
+  .intro p:last-child { margin:0; }
+
+  section { margin-top:3rem; }
+  h2 { font-family:var(--serif); font-weight:400; font-size:1.75rem; line-height:1.2;
+       margin:0 0 .4rem; text-wrap:balance; }
+  h2 .parte { font-family:var(--mono); font-size:.72rem; color:var(--accent);
+              letter-spacing:.14em; text-transform:uppercase; display:block; margin-bottom:.35rem; }
+  h3 { font-size:1rem; font-weight:650; margin:1.4rem 0 .5rem; }
+  p { margin:0 0 .9rem; }
+
+  .paso { background:var(--surface); border:1px solid var(--rule); margin-top:1.4rem; }
+  .paso > .head { display:flex; align-items:flex-start; gap:.9rem; padding:1rem 1.2rem;
+                  border-bottom:1px solid var(--rule); background:var(--surface-2); }
+  .paso .idx { font-family:var(--serif); font-size:1.5rem; line-height:1; color:var(--accent);
+               min-width:1.8rem; padding-top:.1rem; }
+  .paso .title { flex:1; min-width:0; }
+  .paso .title h3 { margin:0; font-size:1.08rem; font-weight:650; }
+  .paso .title .donde { font-size:.87rem; color:var(--ink-muted); margin-top:.2rem; }
+  .quien { font-family:var(--mono); font-size:.66rem; letter-spacing:.07em; text-transform:uppercase;
+           padding:.22rem .55rem; border-radius:2px; white-space:nowrap; }
+  .quien.cont { background:var(--accent-bg); color:var(--accent); }
+  .quien.rrhh { background:var(--ok-bg); color:var(--ok); }
+  .quien.ambas { background:var(--warn-bg); color:var(--warn); }
+  .paso > .body { padding:1.2rem; }
+  .rot { font-family:var(--mono); font-size:.7rem; letter-spacing:.12em; text-transform:uppercase;
+         color:var(--ink-faint); margin:0 0 .5rem; }
+  .paso ol, .paso ul { margin:0 0 1.1rem; padding-left:1.4rem; }
+  .paso li { margin-bottom:.5rem; }
+  .paso li:last-child { margin-bottom:0; }
+  .ver { background:var(--accent-bg); padding:1rem 1.15rem; }
+  .ver .rot { color:var(--accent); }
+  .ver ul, .ver ol { margin:0; padding-left:1.25rem; }
+  .ver > p:last-child { margin-bottom:0; }
+  .ojo { font-size:.93rem; color:var(--ink-muted); border-left:3px solid var(--warn);
+         padding:.15rem 0 .15rem .9rem; margin-top:1.1rem; }
+  .paso .foot { display:flex; align-items:center; gap:.65rem; padding:.75rem 1.2rem;
+                border-top:1px dashed var(--rule); font-size:.9rem; color:var(--ink-muted); }
+  .paso .foot input { width:1.1rem; height:1.1rem; accent-color:var(--accent); cursor:pointer; }
+  .paso .foot label { cursor:pointer; user-select:none; }
+
+  .scroll { overflow-x:auto; border:1px solid var(--rule); background:var(--surface); margin:0 0 1.1rem; }
+  table { border-collapse:collapse; width:100%; font-size:.92rem; }
+  th,td { padding:.55rem .8rem; text-align:left; border-bottom:1px solid var(--rule); }
+  th { font-family:var(--mono); font-size:.68rem; letter-spacing:.07em; text-transform:uppercase;
+       color:var(--ink-muted); font-weight:500; background:var(--surface-2); white-space:nowrap; }
+  td.num,th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  tbody tr:last-child td { border-bottom:none; }
+
+  .alto { background:var(--surface); border:1px solid var(--rule); border-top:4px solid var(--risk);
+          padding:1.1rem 1.25rem; margin-top:1rem; }
+  .alto.suave { border-top-color:var(--warn); }
+  .alto h3 { margin:0 0 .4rem; font-size:1rem; }
+  .alto p { margin:0; font-size:.96rem; color:var(--ink-muted); }
+  .alto p + p { margin-top:.55rem; }
+
+  .progress { position:sticky; top:0; z-index:5; background:var(--paper); padding:.65rem 0;
+              border-bottom:1px solid var(--rule); display:flex; align-items:center; gap:.85rem;
+              font-family:var(--mono); font-size:.78rem; color:var(--ink-muted); }
+  .progress .bar { flex:1; height:5px; background:var(--rule); border-radius:3px; overflow:hidden; }
+  .progress .bar i { display:block; height:100%; width:0; background:var(--accent); transition:width .25s ease; }
+  .progress button { font:inherit; color:var(--ink-muted); background:none; border:1px solid var(--rule);
+                     padding:.18rem .6rem; border-radius:2px; cursor:pointer; }
+  .progress button:hover { color:var(--accent); border-color:var(--accent); }
+  @media (prefers-reduced-motion:reduce) { .progress .bar i { transition:none; } }
+  a:focus-visible, input:focus-visible, button:focus-visible {
+    outline:2px solid var(--accent); outline-offset:2px; }
+
+  .firma { background:var(--surface); border:1px solid var(--rule); padding:1.3rem;
+           display:grid; grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); gap:1.3rem; }
+  .firma div { border-bottom:1px solid var(--ink-faint); padding-bottom:1.8rem; }
+  .firma span { font-family:var(--mono); font-size:.7rem; letter-spacing:.1em;
+                text-transform:uppercase; color:var(--ink-faint); }
+  footer { margin-top:3.5rem; padding-top:1.25rem; border-top:1px solid var(--rule);
+           font-size:.88rem; color:var(--ink-faint); }
+  @media print { body { background:#fff; color:#000; padding:0; font-size:11pt; }
+    .progress, .paso .foot input { display:none; }
+    .paso, .alto, .scroll { break-inside:avoid; border-color:#bbb; } }
+</style>
+
+<div class="wrap">
+
+<header class="masthead">
+  <p class="eyebrow">Intelli Next · Comisiones</p>
+  <h1>Comisiones paso a paso</h1>
+  <p class="standfirst">Trece cosas que probar, en orden, para comprobar que las comisiones
+     salen bien y que se entiende de dónde sale cada peso.</p>
+</header>
+
+<div class="intro">
+  <h3>Antes de empezar</h3>
+  <p>No hace falta saber nada técnico. Cada paso dice dónde ir, qué hacer y qué debería aparecer
+     en pantalla. Si algo no coincide, anótalo al final y sigue con el siguiente.</p>
+  <p>Los pasos están repartidos por quien suele ocuparse de cada cosa, pero cualquiera puede
+     hacerlos todos:
+     <b style="color:var(--accent)">Contabilidad</b>,
+     <b style="color:var(--ok)">Nómina y RRHH</b>,
+     <b style="color:var(--warn)">las dos juntas</b>.</p>
+  <p>Se puede ir marcando cada paso a medida que se aprueba. Las marcas se guardan en este
+     navegador, así que se puede cerrar y seguir después.</p>
+</div>
+
+<div class="progress">
+  <span id="count">0 / 13</span>
+  <span class="bar"><i id="bar"></i></span>
+  <button type="button" id="reset">Empezar de nuevo</button>
+</div>
+
+<div class="alto">
+  <h3>Lo único que hay que tener claro antes de tocar nada</h3>
+  <p>Al pulsar <b>Compute</b> en una factura, la comisión se vuelve a calcular con las tarifas
+     que están puestas <b>hoy</b> en los productos. Si esas tarifas cambiaron después de emitir la
+     factura, el importe puede subir o bajar.</p>
+  <p>Por eso: <b>anota el importe antes de pulsar Compute</b> en cualquier factura vieja, y no lo
+     pulses en comisiones que ya se pagaron en una nómina.</p>
+</div>
+
+<!-- ══════════ PARTE 1 ══════════ -->
+<section>
+  <h2><span class="parte">Primera parte</span>Revisar las tarifas</h2>
+  <p class="prose">Antes de calcular nada conviene mirar cómo están las tarifas, porque de ahí
+     sale todo lo demás.</p>
+</section>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">1</span>
+    <div class="title"><h3>Cada tarifa dice a qué corresponde</h3>
+      <div class="donde">Nómina → Configuración → Commission Parameters</div></div>
+    <span class="quien rrhh">Nómina y RRHH</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>Abre la lista de tarifas de comisión.</li>
+      <li>Mira la columna <b>Concepto</b>, al lado del nombre.</li>
+      <li>Arriba, en la lupa de búsqueda, elige <b>Agrupar por → Concepto</b>.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>Las tarifas repartidas en grupos con nombre claro: Hardware, Licenciamiento, Soporte
+         técnico, Instalación de equipos, Horas de desarrollo, Licitaciones.</p>
+      <p>Antes el tipo de comisión estaba metido dentro del nombre y no se podía agrupar. Ahora sí.</p>
+    </div>
+    <p class="ojo">Si alguna tarifa aparece como <b>Otro</b>, es que su nombre no dejaba claro a qué
+      correspondía. Se arregla abriéndola y eligiendo el concepto correcto a mano.</p>
+  </div>
+  <div class="foot"><input type="checkbox" id="p1"><label for="p1">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">2</span>
+    <div class="title"><h3>Las tarifas repetidas se pueden retirar sin perder el histórico</h3>
+      <div class="donde">Misma pantalla</div></div>
+    <span class="quien rrhh">Nómina y RRHH</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>Busca las repetidas. Hay varias parejas que dicen casi lo mismo, por ejemplo dos de
+          hardware con el mismo tramo y tres versiones de licenciamiento del primer año.</li>
+      <li>Elige una que ya no se use y desmarca la casilla <b>Activo</b>.</li>
+      <li>Vuelve a la lista: ya no aparece, y tampoco se podrá elegir en facturas nuevas.</li>
+      <li>Ahora abre una comisión antigua que la usara y comprueba que ahí <b>sí</b> sigue viéndose.</li>
+      <li>Para recuperarla, en la búsqueda usa el filtro <b>Archivados</b> y vuelve a marcarla.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>Que se puede limpiar la lista de tarifas sin que desaparezca nada de lo ya calculado.
+         El histórico se conserva tal cual.</p>
+    </div>
+    <p class="ojo">Cuál de cada pareja se queda es una decisión del negocio, no del sistema.
+      Esta prueba solo comprueba que se puede hacer sin romper nada.</p>
+  </div>
+  <div class="foot"><input type="checkbox" id="p2"><label for="p2">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">3</span>
+    <div class="title"><h3>Decirle al sistema en qué año aplica cada tarifa de licenciamiento</h3>
+      <div class="donde">Misma pantalla, abriendo una tarifa</div></div>
+    <span class="quien rrhh">Nómina y RRHH</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>Abre una tarifa de licenciamiento del primer año.</li>
+      <li>Busca el apartado <b>Condición de año</b>, con dos casillas: <b>Desde el año</b> y
+          <b>Hasta el año</b>.</li>
+      <li>Comprueba lo que trae puesto y corrígelo si hace falta.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Tarifa</th><th class="num">Desde</th><th class="num">Hasta</th><th>Significa</th></tr></thead>
+        <tbody>
+          <tr><td>Licenciamiento del primer año</td><td class="num">1</td><td class="num">1</td><td>solo el primer año</td></tr>
+          <tr><td>Licenciamiento de año 2 en adelante</td><td class="num">2</td><td class="num">0</td><td>desde el segundo, sin fin</td></tr>
+          <tr><td>Cualquier otra tarifa</td><td class="num">0</td><td class="num">0</td><td>no depende del año</td></tr>
+        </tbody>
+      </table></div>
+      <p>Un <b>0</b> quiere decir «sin límite». Con las dos casillas en 0, esa tarifa se comporta
+         como siempre: no avisa de nada ni se propone sola.</p>
+      <p>En ese mismo apartado hay una casilla <b>Cuenta para el periodo</b>. Debe estar marcada
+         solo en las tarifas de licenciamiento: es lo que hace que una factura de licencias sume
+         al contador del cliente y que una de hardware no.</p>
+    </div>
+    <p class="ojo">Esto es lo que hace posible el aviso del paso 9. Si prefieres que el sistema no
+      opine, deja las dos casillas en 0 y listo.</p>
+  </div>
+  <div class="foot"><input type="checkbox" id="p3"><label for="p3">Correcto</label></div>
+</article>
+
+<!-- ══════════ PARTE 2 ══════════ -->
+<section>
+  <h2><span class="parte">Segunda parte</span>Calcular una comisión</h2>
+  <p class="prose">Aquí está el corazón de todo. Elige una factura reciente cuya comisión aún no
+     se haya pagado, para poder recalcular con tranquilidad.</p>
+</section>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">4</span>
+    <div class="title"><h3>Calcular y ver el desglose</h3>
+      <div class="donde">Contabilidad → Clientes → Facturas → una factura → pestaña Comisiones</div></div>
+    <span class="quien cont">Contabilidad</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>Abre la factura y entra en la pestaña <b>Comisiones</b>.</li>
+      <li>Añade una línea con el empleado que corresponda.</li>
+      <li>Elige sus <b>Parámetros</b>, es decir las tarifas que se le aplican.</li>
+      <li>Deja <b>Líneas Comisionables</b> vacío si la comisión es sobre toda la factura.</li>
+      <li>Guarda y pulsa <b>Compute</b>.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <ul>
+        <li>En la fila del empleado aparecen <b>Concepto</b>, <b>Base Comisión</b>,
+            <b>% Efectivo</b> y <b>Porcentajes</b>.</li>
+        <li>Debajo de la lista de empleados se abre <b>Desglose por concepto</b>: una fila por cada
+            producto y tarifa que intervino, con su base, su porcentaje y su importe.</li>
+      </ul>
+      <p>Ese desglose es exactamente la tabla que antes se llevaba a mano en Excel.</p>
+    </div>
+    <p class="ojo">Si el desglose sale vacío y la comisión es cero, casi siempre es una de estas
+      tres: el empleado está en un departamento para el que ese producto no tiene tarifa, la
+      tarifa elegida no es de ese producto, o se limitó la comisión a una línea de la factura que
+      no es la del producto que paga. Revísalo en ese orden.</p>
+  </div>
+  <div class="foot"><input type="checkbox" id="p4"><label for="p4">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">5</span>
+    <div class="title"><h3>Comprobar que las cuentas cuadran</h3>
+      <div class="donde">La misma pantalla</div></div>
+    <span class="quien ambas">Las dos</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>En el desglose, toma una fila cualquiera y haz la cuenta a mano: base por porcentaje,
+          dividido entre cien.</li>
+      <li>Suma la columna <b>Comisión</b> de todas las filas de un mismo empleado.</li>
+      <li>Compara esa suma con el importe que muestra su fila arriba.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>Que ambas cosas cuadran al peso. Un ejemplo de cómo se lee una fila:</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Producto</th><th>Concepto</th><th class="num">Base</th><th class="num">%</th><th class="num">Comisión</th></tr></thead>
+        <tbody><tr><td>Implementación de Software</td><td>Soporte técnico</td>
+          <td class="num">480.000</td><td class="num">5,00</td><td class="num">24.000</td></tr></tbody>
+      </table></div>
+      <p><b>Base</b> es el subtotal de esa línea de la factura, sin impuestos y ya con el descuento
+         aplicado. Salvo que la tarifa diga «Utilidad Producto», y entonces es el subtotal menos el
+         costo.</p>
+    </div>
+  </div>
+  <div class="foot"><input type="checkbox" id="p5"><label for="p5">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">6</span>
+    <div class="title"><h3>Ver el porcentaje real de cada concepto</h3>
+      <div class="donde">Columna <b>Porcentajes</b>, junto a % Efectivo</div></div>
+    <span class="quien ambas">Las dos</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>Busca un empleado que cobre por varios conceptos en la misma factura.</li>
+      <li>Compara las dos columnas: <b>% Efectivo</b> y <b>Porcentajes</b>.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p><b>% Efectivo</b> es un promedio: la comisión total dividida entre la base total. Cuando
+         hay varios conceptos, ese número no coincide con ninguna tarifa real.</p>
+      <p><b>Porcentajes</b> muestra las tarifas de verdad, una por concepto. Por ejemplo:
+         «Hardware 10,00%, Licenciamiento 1,00%». Para revisar si a alguien se le está pagando lo
+         que toca, esta es la columna a mirar.</p>
+    </div>
+    <p class="ojo">Si en esa columna aparece <b>dos veces el mismo concepto con porcentajes
+      distintos</b>, es señal de que hay dos tarifas repetidas aplicándose a la vez sobre el mismo
+      producto. Se suman las dos. Es lo que se limpia en el paso 2.</p>
+  </div>
+  <div class="foot"><input type="checkbox" id="p6"><label for="p6">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">7</span>
+    <div class="title"><h3>Cuando la comisión se reparte entre varios</h3>
+      <div class="donde">Tarifas marcadas «Dividido en todo el equipo»</div></div>
+    <span class="quien cont">Contabilidad</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>En una factura con un producto de instalación o de soporte, añade <b>dos empleados</b>
+          del mismo departamento con la misma tarifa de las que se reparten.</li>
+      <li>Pulsa <b>Compute</b>.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>La comisión partida entre los dos, y <b>la base también partida</b>. Así, la cuenta de
+         cada fila sigue cuadrando por separado:</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Empleado</th><th class="num">Base</th><th class="num">%</th><th class="num">Comisión</th></tr></thead>
+        <tbody>
+          <tr><td>Primero</td><td class="num">240.000</td><td class="num">5,00</td><td class="num">12.000</td></tr>
+          <tr><td>Segundo</td><td class="num">240.000</td><td class="num">5,00</td><td class="num">12.000</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+  <div class="foot"><input type="checkbox" id="p7"><label for="p7">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">8</span>
+    <div class="title"><h3>Volver a calcular no duplica nada</h3>
+      <div class="donde">La misma factura</div></div>
+    <span class="quien cont">Contabilidad</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>Cuenta cuántas filas tiene el desglose.</li>
+      <li>Pulsa <b>Compute</b> dos veces seguidas sin cambiar nada.</li>
+      <li>Cuéntalas otra vez.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>El mismo número de filas y los mismos importes. Cada vez que se calcula, el desglose se
+         rehace entero; no se van acumulando filas viejas.</p>
+    </div>
+  </div>
+  <div class="foot"><input type="checkbox" id="p8"><label for="p8">Correcto</label></div>
+</article>
+
+<!-- ══════════ PARTE 3 ══════════ -->
+<section>
+  <h2><span class="parte">Tercera parte</span>Los avisos</h2>
+  <p class="prose">El sistema no decide por nadie, pero sí señala cuando algo tiene mala pinta.
+     Nunca impide guardar ni calcular.</p>
+</section>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">9</span>
+    <div class="title"><h3>El aviso cuando el año del cliente no encaja</h3>
+      <div class="donde">Columna <b>Aviso</b>, en la pestaña Comisiones</div></div>
+    <span class="quien ambas">Las dos</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>Busca una factura de licenciamiento de un cliente antiguo.</li>
+      <li>Elige a propósito la tarifa del <b>primer año</b>.</li>
+      <li>Fíjate en la columna <b>Aviso</b> y en el mensaje que sale al elegir la tarifa.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>Un aviso que dice algo así: «El cliente va por su año 2 y no corresponde: Licenciamiento
+         del primer año». Y al lado, en <b>Sugerencia</b>, cuál sería la tarifa que sí toca.</p>
+      <p>Puedes ignorarlo y guardar igual. Solo está señalando algo que conviene mirar, porque la
+         diferencia entre la tarifa del primer año y la de los siguientes es grande.</p>
+    </div>
+    <p class="ojo">El año se cuenta desde la primera factura que ese cliente tiene en el sistema.
+      Si la relación comercial venía de antes, el número puede quedarse corto. Por eso avisa en vez
+      de impedirlo: la última palabra es de quien liquida.</p>
+  </div>
+  <div class="foot"><input type="checkbox" id="p9"><label for="p9">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">10</span>
+    <div class="title"><h3>Dos tarifas de año marcadas a la vez</h3>
+      <div class="donde">La misma pantalla</div></div>
+    <span class="quien ambas">Las dos</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>En un empleado, marca a la vez la tarifa del <b>primer año</b> y la de <b>año 2 en
+          adelante</b>.</li>
+      <li>Lee el aviso.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>Un aviso advirtiendo de que hay dos tarifas de año elegidas a la vez y de que
+         <b>sus comisiones se suman</b>. No se aplica una o la otra: se pagan las dos.</p>
+      <p>Esto ya había ocurrido en dos comisiones antiguas, y era invisible hasta ahora.</p>
+    </div>
+  </div>
+  <div class="foot"><input type="checkbox" id="p10"><label for="p10">Correcto</label></div>
+</article>
+
+<!-- ══════════ PARTE 4 ══════════ -->
+<section>
+  <h2><span class="parte">Cuarta parte</span>Los informes</h2>
+</section>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">11</span>
+    <div class="title"><h3>El informe que reemplaza al Excel</h3>
+      <div class="donde">Empleados → Reportes → Comisiones por Concepto</div></div>
+    <span class="quien rrhh">Nómina y RRHH</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>Abre el informe. Viene agrupado por empleado.</li>
+      <li>Prueba a agrupar de otras maneras: por <b>Concepto</b>, por <b>Cliente</b>, por
+          <b>Mes de Pago</b>.</li>
+      <li>Cambia a la vista de <b>tabla dinámica</b>, con el icono de la esquina superior derecha.</li>
+      <li>Descárgalo a Excel con el icono de descarga.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>La misma tabla que se llevaba a mano —concepto, base, porcentaje y comisión—, pero ya
+         calculada, con los totales sumados al pie de cada grupo y lista para descargar.</p>
+      <p>En la tabla dinámica, cruzando empleados con conceptos, se responde de un vistazo a
+         «cuánto le debemos a cada uno por licenciamiento este mes».</p>
+    </div>
+    <p class="ojo">Aquí solo aparece lo que se haya calculado desde que existe el desglose. Las
+      comisiones más antiguas no salen: ese detalle nunca se guardó y no se puede recuperar salvo
+      recalculando la factura.</p>
+  </div>
+  <div class="foot"><input type="checkbox" id="p11"><label for="p11">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">12</span>
+    <div class="title"><h3>El Reporte de Comisiones de siempre</h3>
+      <div class="donde">Empleados → Reportes → Reporte de Comisiones</div></div>
+    <span class="quien rrhh">Nómina y RRHH</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>Abre el informe de siempre y revisa las columnas.</li>
+      <li>Con el icono de la derecha de la cabecera puedes mostrar u ocultar columnas.</li>
+      <li>Haz clic en cualquier línea para abrirla.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <ul>
+        <li>Columnas nuevas: <b>Periodo</b>, <b>Concepto</b>, <b>Base Comisión</b>,
+            <b>% Efectivo</b> y <b>Porcentajes</b>.</li>
+        <li>Ha desaparecido <b>Número Factura</b>, porque repetía lo mismo que la columna Factura.</li>
+        <li><b>Periodo</b> es cuántas facturas <b>de licenciamiento</b> lleva ese cliente: 1 la
+            primera que se le hizo, 2 la segunda. Las facturas que solo llevan hardware,
+            instalación o servicios no cuentan y aparecen sin periodo.</li>
+        <li>Hay también una columna <b>Año del Cliente</b>, oculta, que se puede activar: dice
+            cuántos años han pasado desde su primera factura de licenciamiento.</li>
+        <li>Al abrir una línea se ve su ficha completa, con el desglose por concepto en una pestaña.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><input type="checkbox" id="p12"><label for="p12">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">13</span>
+    <div class="title"><h3>Las comisiones antiguas avisan de que les falta el detalle</h3>
+      <div class="donde">Cualquier factura anterior</div></div>
+    <span class="quien cont">Contabilidad</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>Abre una factura cuya comisión se calculó hace tiempo.</li>
+      <li>Entra en la pestaña Comisiones y lee lo que hay bajo la lista de empleados.</li>
+      <li><b>No pulses Compute.</b></li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>Un mensaje explicando que esa comisión se calculó antes de que existiera el desglose, y
+         que hay que recalcular para obtenerlo. Las columnas de base y porcentaje aparecen vacías,
+         que es lo correcto: no hay dato, y es mejor el hueco que un cero que parezca calculado.</p>
+    </div>
+    <p class="ojo">Recuerda por qué no se pulsa: se aplicarían las tarifas de hoy y el importe podría
+      cambiar. Si alguna vez hay que recalcular una factura antigua, anota antes lo que cobraba cada
+      persona y compáralo después.</p>
+  </div>
+  <div class="foot"><input type="checkbox" id="p13"><label for="p13">Correcto</label></div>
+</article>
+
+<section>
+  <h2>Si algo no cuadra</h2>
+  <div class="alto suave">
+    <h3>Antes de dar la voz de alarma</h3>
+    <p>Casi todo lo que parece un error resulta ser una de estas tres cosas: el empleado está en un
+       departamento que no tiene tarifa para ese producto, la tarifa elegida no corresponde a ese
+       producto, o se limitó la comisión a una línea de la factura equivocada.</p>
+    <p>Si después de revisarlo sigue sin cuadrar, anota la factura, el empleado y qué esperabas ver.
+       Con esos tres datos se puede reproducir sin adivinar.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Anotaciones</h2>
+  <div class="firma">
+    <div><span>Revisado por</span></div>
+    <div><span>Fecha</span></div>
+    <div><span>Pasos aprobados</span></div>
+    <div><span>Qué quedó pendiente</span></div>
+  </div>
+</section>
+
+<footer>
+  <p>Los importes de las comisiones los sigue calculando el sistema de siempre. Lo que se añadió es
+     el detalle de cómo se llegó a cada uno.</p>
+</footer>
+
+</div>
+
+<script>
+  (function () {
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('.foot input[type=checkbox]'));
+    var count = document.getElementById('count');
+    var bar = document.getElementById('bar');
+    var KEY = 'guia_comisiones_usuarios';
+    function render() {
+      var done = boxes.filter(function (b) { return b.checked; }).length;
+      count.textContent = done + ' / ' + boxes.length;
+      bar.style.width = (done / boxes.length * 100) + '%';
+    }
+    function save() {
+      var state = {};
+      boxes.forEach(function (b) { state[b.id] = b.checked; });
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    }
+    try {
+      var saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+      boxes.forEach(function (b) { if (saved[b.id]) b.checked = true; });
+    } catch (e) {}
+    boxes.forEach(function (b) { b.addEventListener('change', function () { save(); render(); }); });
+    document.getElementById('reset').addEventListener('click', function () {
+      boxes.forEach(function (b) { b.checked = false; }); save(); render();
+    });
+    render();
+  })();
+</script>

@@ -64,6 +64,31 @@ def fill_year_conditions(env):
     return len(tocados)
 
 
+def fill_period_flags(env):
+    """Marca como «Cuenta para el periodo» las tarifas de licenciamiento.
+
+    Idempotente en el sentido útil: solo actúa si no hay ninguna marcada
+    todavía, de modo que una actualización posterior no deshaga los ajustes
+    que la usuaria haya hecho.
+    """
+    Parameter = env['commission.parameter'].with_context(active_test=False)
+    if Parameter.search_count([('counts_for_period', '=', True)]):
+        return 0
+
+    parameters = Parameter.search([('concept', '=', 'licenciamiento')])
+    parameters.counts_for_period = True
+    if parameters:
+        _logger.info(
+            "account_custom: %s tarifa(s) marcadas como «Cuenta para el "
+            "periodo»: %s",
+            len(parameters), ', '.join(parameters.mapped('name')))
+    else:
+        _logger.warning(
+            "account_custom: no hay ninguna tarifa con concepto "
+            "'licenciamiento', así que el periodo quedará sin numerar.")
+    return len(parameters)
+
+
 def _guess_concept(name):
     lowered = (name or '').lower()
     for concept, keywords in CONCEPT_RULES:
@@ -79,6 +104,7 @@ def post_init_hook(env):
     reinstalación no pise las correcciones manuales de la usuaria.
     """
     fill_year_conditions(env)
+    fill_period_flags(env)
 
     parameters = env['commission.parameter'].with_context(
         active_test=False).search([('concept', '=', False)])

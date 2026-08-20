@@ -111,9 +111,10 @@
     <div class="col del"><div class="k">Número Factura</div>
       <div class="v">Fuera. Mostraba exactamente lo mismo que la columna Factura.</div></div>
     <div class="col add"><div class="k">Periodo</div>
-      <div class="v">Número de orden de la factura dentro de las de ese cliente.</div></div>
+      <div class="v">Número de orden entre las facturas de <b>licenciamiento</b> de ese cliente.
+        Las de hardware no cuentan.</div></div>
     <div class="col add"><div class="k">Año del Cliente</div>
-      <div class="v">Años cumplidos de relación. Oculta por defecto.</div></div>
+      <div class="v">Años cumplidos desde su primera factura de licenciamiento. Oculta por defecto.</div></div>
     <div class="col add"><div class="k">Porcentajes</div>
       <div class="v">La tarifa de cada concepto, no la media.</div></div>
     <div class="col add"><div class="k">Aviso</div>
@@ -129,6 +130,9 @@
   <p class="prose">Las columnas nuevas están, pero cuatro salen vacías: estas 14 comisiones se
      calcularon antes de que existiera el desglose, y la base y el porcentaje nunca se guardaron.
      Periodo y Año del Cliente sí tienen valor, porque se calculan de la propia factura.</p>
+  <p class="prose">De las 6.539 facturas de cliente de la base, <b>3.135 llevan licenciamiento</b> y
+     por tanto tienen periodo. Las 3.404 restantes son de hardware, instalación o servicios, y se
+     quedan sin numerar: no forman parte de la secuencia de licencias.</p>
   <div class="scroll">
     <table>
       <thead><tr>
