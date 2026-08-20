@@ -25,7 +25,8 @@
                 <field name="employee_divisible" optional="hide"/>
                 <field name="invoice_date" optional="hide"/>
                 <field name="payment_date_invoice" optional="show"/>
-                <field name="period" optional="show"/>
+                <field name="commission_period_name" optional="show"/>
+                <field name="commission_sequence" optional="hide"/>
                 <field name="state" optional="show" widget="badge"
                        decoration-success="state == 'paid'"
                        decoration-info="state == 'calculated'"
@@ -82,7 +83,7 @@
                     <filter name="group_state" string="Estado"
                             context="{'group_by': 'state'}"/>
                     <filter name="group_period" string="Periodo"
-                            context="{'group_by': 'period'}"/>
+                            context="{'group_by': 'commission_period_name'}"/>
                     <filter name="group_payment_month" string="Mes de Pago"
                             context="{'group_by': 'payment_date_invoice:month'}"/>
                 </group>

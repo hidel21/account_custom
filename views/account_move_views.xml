@@ -10,9 +10,22 @@
 
             <!-- Periodo que se liquida. Va junto a la fecha de pago de
                  comisión, arriba de la pestaña: es donde se rellena a mano. -->
+            <!-- El módulo original deja la fecha de pago suelta dentro de la
+                 pestaña, sin grupo, así que sale sin etiqueta y pegada al
+                 borde. Se sustituye por un grupo de dos columnas donde cada
+                 dato lleva su título. -->
             <xpath expr="//page[@name='commision']//field[@name='commission_payment_date']"
-                   position="after">
-                <field name="commission_period" readonly="1"/>
+                   position="replace">
+                <group>
+                    <group string="Factura">
+                        <field name="commission_payment_date" readonly="1"/>
+                        <field name="commission_period_name" readonly="1"/>
+                    </group>
+                    <group string="Cliente">
+                        <field name="commission_sequence" readonly="1"/>
+                        <field name="commission_client_year" readonly="1"/>
+                    </group>
+                </group>
             </xpath>
 
             <!-- Columnas de control en la lista de empleados. Se mantiene
@@ -30,6 +43,20 @@
 
             <!-- El desglose por concepto, en plano y bajo la lista de
                  empleados: es la tabla que antes se llevaba en Excel. -->
+            <xpath expr="//page[@name='commision']//field[@name='commission_line_ids']"
+                   position="before">
+                <separator string="Comisiones por empleado"/>
+            </xpath>
+
+            <xpath expr="//page[@name='commision']//field[@name='commission_line_ids']//field[@name='state']"
+                   position="attributes">
+                <attribute name="decoration-muted">state in ('draft', 'closed')</attribute>
+                <attribute name="decoration-info">state == 'calculated'</attribute>
+                <attribute name="decoration-warning">state == 'out_of_cycle'</attribute>
+                <attribute name="decoration-success">state == 'paid'</attribute>
+                <attribute name="decoration-danger">state == 'overdue'</attribute>
+            </xpath>
+
             <xpath expr="//page[@name='commision']//field[@name='commission_line_ids']"
                    position="after">
                 <separator string="Desglose por concepto"/>

@@ -135,9 +135,14 @@ class InvoiceCommissionDetail(models.Model):
         related='commission_line_id.payment_date_invoice',
         store=True)
 
-    period = fields.Integer(
+    commission_period_name = fields.Char(
         string='Periodo',
-        related='commission_line_id.period',
+        related='commission_line_id.commission_period_name',
+        store=True)
+
+    commission_sequence = fields.Integer(
+        string='Secuencia',
+        related='commission_line_id.commission_sequence',
         store=True)
 
     state = fields.Selection(

@@ -19,8 +19,32 @@ DETAIL_SINK = 'commission_detail_sink'
 class AccountMove(models.Model):
     _inherit = 'account.move'
 
-    commission_period = fields.Integer(
+    # Se renombra para que la barra de estado de la factura hable igual que
+    # la columna de sus líneas: dejar "Calculada" arriba y "Por Liquidar"
+    # abajo se lee como si fueran cosas distintas.
+    commission_state = fields.Selection(
+        selection=[
+            ('draft', 'Borrador'),
+            ('calculated', 'Por Liquidar'),
+            ('paid', 'Liquidada'),
+        ],
+        string='Estado Comisión',
+        default='draft',
+        copy=False,
+        help="Estado del proceso de comisiones de esta factura. Resume el de "
+             "sus líneas: pasa a Liquidada cuando todas lo están.")
+
+    commission_period_name = fields.Char(
         string='Periodo',
+        compute='_compute_commission_period_name',
+        store=True,
+        index=True,
+        copy=False,
+        help="Mes y año de la factura, en formato MM/AAAA. Es el periodo al "
+             "que corresponde la comisión.")
+
+    commission_sequence = fields.Integer(
+        string='Secuencia',
         compute='_compute_client_history',
         store=True,
         index=True,
@@ -55,6 +79,13 @@ class AccountMove(models.Model):
     # Periodo del cliente
     # ------------------------------------------------------------------
 
+    @api.depends('invoice_date')
+    def _compute_commission_period_name(self):
+        for move in self:
+            fecha = move.invoice_date
+            move.commission_period_name = (
+                '%02d/%04d' % (fecha.month, fecha.year) if fecha else False)
+
     @api.model
     def _period_product_templates(self):
         """Productos cuyas facturas cuentan para el periodo.
@@ -85,7 +116,7 @@ class AccountMove(models.Model):
                 "account_custom: ninguna tarifa está marcada como «Cuenta "
                 "para el periodo», así que no se puede numerar nada.")
             for move in self:
-                move.commission_period = 0
+                move.commission_sequence = 0
                 move.commission_client_year = 0
             return
 
@@ -98,7 +129,7 @@ class AccountMove(models.Model):
             if (move.move_type != 'out_invoice'
                     or move.state != 'posted'
                     or not move.commercial_partner_id):
-                move.commission_period = 0
+                move.commission_sequence = 0
                 move.commission_client_year = 0
                 continue
             key = (move.company_id.id, move.commercial_partner_id.id)
@@ -124,7 +155,7 @@ class AccountMove(models.Model):
                 # Si no está en la lista es que no lleva licenciamiento: no
                 # ocupa posición y tampoco tiene año de licencia.
                 posicion = position.get(move._origin.id, 0)
-                move.commission_period = posicion
+                move.commission_sequence = posicion
                 if posicion and primera and move.invoice_date:
                     move.commission_client_year = relativedelta(
                         move.invoice_date, primera).years + 1
@@ -161,15 +192,18 @@ class AccountMove(models.Model):
         """
         moves = self.sudo().search([('move_type', '=', 'out_invoice')])
         self._recompute_stored(
-            moves, ('commission_period', 'commission_client_year'))
+            moves, ('commission_sequence', 'commission_client_year',
+                    'commission_period_name'))
 
         lines = self.env['invoice.commission.line'].sudo().search(
             [('invoice_id', 'in', moves.ids)])
-        self._recompute_stored(lines, ('period', 'client_year'))
+        self._recompute_stored(
+            lines, ('commission_sequence', 'client_year', 'commission_period_name'))
 
         details = self.env['invoice.commission.detail'].sudo().search(
             [('commission_line_id', 'in', lines.ids)])
-        self._recompute_stored(details, ('period',))
+        self._recompute_stored(
+            details, ('commission_sequence', 'commission_period_name'))
 
         self.env.flush_all()
         _logger.info(
@@ -177,6 +211,38 @@ class AccountMove(models.Model):
             "facturas, %s líneas de comisión y %s filas de desglose.",
             len(moves), len(lines), len(details))
         return len(moves)
+
+    @api.model
+    def _cron_sync_commission_collection(self):
+        """Refresca en las comisiones la fecha en que se cobró la factura.
+
+        Esa fecha solo se copia a la línea cuando se pulsa Compute, así que
+        una factura cobrada más tarde se queda con la línea en blanco. De ella
+        depende la marca «Lista para Pagar» del módulo original, que es la que
+        distingue lo que ya se puede llevar a nómina.
+
+        No toca importes ni estados: solo la fecha, y solo en las comisiones
+        que aún no se han liquidado.
+        """
+        lines = self.env['invoice.commission.line'].sudo().search(
+            [('state', '=', 'calculated')])
+        cambiadas = 0
+        for line in lines:
+            fecha = line.invoice_id.commission_payment_date or False
+            if line.payment_date_invoice != fecha:
+                line.payment_date_invoice = fecha
+                cambiadas += 1
+        # Aunque la fecha ya estuviera bien, el estado puede no reflejarla:
+        # es el caso de todo lo calculado antes de que existieran los estados.
+        self.env.flush_all()
+
+        listas = lines.filtered(lambda l: l.ready_to_pay)
+        _logger.info(
+            "account_custom: fechas de cobro sincronizadas — %s actualizadas "
+            "de %s revisadas; %s quedan listas para pagar.",
+            cambiadas, len(lines), len(listas))
+        return {'revisadas': len(lines), 'fechas': cambiadas,
+                'listas_para_pagar': len(listas)}
 
     @api.model
     def _cron_recompute_commissions(self, limit=None, only_missing_detail=True):

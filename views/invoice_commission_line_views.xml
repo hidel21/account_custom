@@ -26,7 +26,8 @@
                             <field name="partner_id" readonly="1"/>
                             <field name="invoice_date" readonly="1"/>
                             <field name="payment_date_invoice" readonly="1"/>
-                            <field name="period" readonly="1"/>
+                            <field name="commission_period_name" readonly="1"/>
+                            <field name="commission_sequence" readonly="1"/>
                             <field name="client_year" readonly="1"/>
                             <field name="company_id" invisible="1"/>
                             <field name="currency_id" invisible="1"/>
@@ -82,7 +83,8 @@
                 <field name="percentage_summary" optional="show"/>
             </field>
             <field name="invoice_id" position="after">
-                <field name="period" optional="show"/>
+                <field name="commission_period_name" optional="show"/>
+                <field name="commission_sequence" optional="show"/>
                 <field name="client_year" optional="hide"/>
             </field>
         </field>
@@ -96,7 +98,9 @@
         <field name="arch" type="xml">
             <xpath expr="//group" position="inside">
                 <filter name="group_period" string="Periodo"
-                        context="{'group_by': 'period'}"/>
+                        context="{'group_by': 'commission_period_name'}"/>
+                <filter name="group_sequence" string="Secuencia"
+                        context="{'group_by': 'commission_sequence'}"/>
             </xpath>
         </field>
     </record>

@@ -2,6 +2,7 @@ from odoo import api, fields, models
 from odoo.tools.misc import formatLang
 
 from .commission_parameter import COMMISSION_CONCEPTS
+from .commission_state import COMMISSION_STATES, COMMISSION_STATE_HELP
 
 
 class InvoiceCommissionLine(models.Model):
@@ -45,6 +46,20 @@ class InvoiceCommissionLine(models.Model):
         store=True,
         help="Conceptos incluidos en esta línea de comisión.")
 
+    # Se redefine la selección entera, y no con selection_add, porque además
+    # de añadir estados hay que cambiar cómo se leen dos de los que ya había:
+    # 'calculated' pasa a mostrarse como "Por Cobrar" y 'paid' como
+    # "Liquidada". Los valores técnicos no cambian, así que la integración con
+    # nómina del módulo original sigue funcionando tal cual.
+    state = fields.Selection(
+        selection=COMMISSION_STATES,
+        string='Estado',
+        default='draft',
+        required=True,
+        copy=False,
+        index=True,
+        help=COMMISSION_STATE_HELP)
+
     client_year = fields.Integer(
         string='Año del Cliente',
         related='invoice_id.commission_client_year',
@@ -64,13 +79,20 @@ class InvoiceCommissionLine(models.Model):
         help="Parámetros con condición de año que sí corresponden a este "
              "cliente. Es una sugerencia: la elección sigue siendo manual.")
 
-    period = fields.Integer(
+    commission_period_name = fields.Char(
         string='Periodo',
-        related='invoice_id.commission_period',
+        related='invoice_id.commission_period_name',
         store=True,
         index=True,
-        help="Número de orden de la factura dentro de las de su cliente. "
-             "Se almacena para poder agrupar y ordenar el reporte por él.")
+        help="Mes y año de la factura a la que corresponde la comisión.")
+
+    commission_sequence = fields.Integer(
+        string='Secuencia',
+        related='invoice_id.commission_sequence',
+        store=True,
+        index=True,
+        help="Número de orden de la factura entre las de licenciamiento de "
+             "su cliente.")
 
     @api.depends('params_ids', 'available_param_ids', 'client_year')
     def _compute_param_alert(self):

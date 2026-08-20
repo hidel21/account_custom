@@ -26,4 +26,18 @@
         <field name="active" eval="False"/>
     </record>
 
+    <record id="ir_cron_sync_commission_collection" model="ir.cron">
+        <field name="name">Comisiones: actualizar fechas de cobro</field>
+        <field name="model_id" ref="model_account_move"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_sync_commission_collection()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <!-- Es la única de las tres que tiene sentido dejar activa a diario:
+             no toca importes ni estados, solo propaga la fecha en que se
+             cobró la factura, de la que depende la marca «Lista para Pagar».
+             Se deja desactivada para que la decisión sea de quien administra. -->
+        <field name="active" eval="False"/>
+    </record>
+
 </odoo>
