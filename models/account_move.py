@@ -136,22 +136,46 @@ class AccountMove(models.Model):
     # ------------------------------------------------------------------
 
     @api.model
+    def _recompute_stored(self, records, field_names):
+        """Fuerza el recálculo de campos almacenados y lo baja a la base."""
+        if not records:
+            return
+        for name in field_names:
+            self.env.add_to_compute(records._fields[name], records)
+        records.flush_recordset(list(field_names))
+
+    @api.model
     def _cron_recompute_commission_periods(self):
-        """Renumera el periodo de todas las facturas de cliente.
+        """Renumera el periodo y el año de todas las facturas de cliente.
 
         Hace falta porque el periodo de una factura depende de sus hermanas:
         al dar de alta una factura con fecha anterior, todas las posteriores
         de ese cliente se desplazan una posición, y eso Odoo no puede
         recalcularlo solo.
+
+        La línea de comisión y el desglose guardan su **propia copia** de
+        estos números para poder agrupar y ordenar el reporte por ellos. Odoo
+        marca esas copias para recalcular al escribir el original, pero deja
+        las recomputaciones pendientes en memoria: si no se fuerzan aquí, la
+        factura queda bien y el reporte sigue enseñando el número viejo.
         """
         moves = self.sudo().search([('move_type', '=', 'out_invoice')])
-        for name in ('commission_period', 'commission_client_year'):
-            self.env.add_to_compute(self._fields[name], moves)
-        moves.flush_recordset(['commission_period', 'commission_client_year'])
+        self._recompute_stored(
+            moves, ('commission_period', 'commission_client_year'))
+
+        lines = self.env['invoice.commission.line'].sudo().search(
+            [('invoice_id', 'in', moves.ids)])
+        self._recompute_stored(lines, ('period', 'client_year'))
+
+        details = self.env['invoice.commission.detail'].sudo().search(
+            [('commission_line_id', 'in', lines.ids)])
+        self._recompute_stored(details, ('period',))
+
+        self.env.flush_all()
         _logger.info(
             "account_custom: periodo y año de relación renumerados en %s "
-            "facturas de cliente.",
-            len(moves))
+            "facturas, %s líneas de comisión y %s filas de desglose.",
+            len(moves), len(lines), len(details))
         return len(moves)
 
     @api.model
