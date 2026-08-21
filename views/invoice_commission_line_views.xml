@@ -11,51 +11,51 @@
                 <sheet>
                     <group>
                         <group string="Empleado">
-                            <field name="employee_id" options="{'no_create': True}"/>
-                            <field name="department_id" readonly="1"/>
+                            <field name="employee_id" options="{'no_create': True}" />
+                            <field name="department_id" readonly="1" />
                             <field name="params_ids" widget="many2many_tags"
-                                   options="{'no_create': True}"/>
+                                options="{'no_create': True}" />
                             <field name="param_suggestion" readonly="1"
-                                   invisible="not param_suggestion"/>
+                                invisible="not param_suggestion" />
                             <field name="param_alert" readonly="1"
-                                   invisible="not param_alert"
-                                   decoration-warning="1"/>
+                                invisible="not param_alert"
+                                decoration-warning="1" />
                         </group>
                         <group string="Factura">
-                            <field name="invoice_id" readonly="1"/>
-                            <field name="partner_id" readonly="1"/>
-                            <field name="invoice_date" readonly="1"/>
-                            <field name="payment_date_invoice" readonly="1"/>
-                            <field name="commission_period_name" readonly="1"/>
-                            <field name="commission_sequence" readonly="1"/>
-                            <field name="client_year" readonly="1"/>
-                            <field name="company_id" invisible="1"/>
-                            <field name="currency_id" invisible="1"/>
+                            <field name="invoice_id" readonly="1" />
+                            <field name="partner_id" readonly="1" />
+                            <field name="invoice_date" readonly="1" />
+                            <field name="payment_date_invoice" readonly="1" />
+                            <field name="commission_period_name" readonly="1" />
+                            <field name="commission_sequence" readonly="1" />
+                            <field name="client_year" readonly="1" />
+                            <field name="company_id" invisible="1" />
+                            <field name="currency_id" invisible="1" />
                         </group>
                         <group string="Importes">
-                            <field name="concept_summary" readonly="1"/>
-                            <field name="commission_base" readonly="1"/>
-                            <field name="effective_percentage" readonly="1"/>
-                            <field name="percentage_summary" readonly="1"/>
+                            <field name="concept_summary" readonly="1" />
+                            <field name="commission_base" readonly="1" />
+                            <field name="effective_percentage" readonly="1" />
+                            <field name="percentage_summary" readonly="1" />
                             <field name="commission_amount" readonly="1"
-                                   decoration-bf="1"/>
-                            <field name="state" widget="badge" readonly="1"/>
-                            <field name="payslip_id" readonly="1"/>
+                                decoration-bf="1" />
+                            <field name="state" widget="badge" readonly="1" />
+                            <field name="payslip_id" readonly="1" />
                         </group>
                     </group>
                     <notebook>
                         <page string="Desglose por concepto" name="detail">
                             <field name="detail_ids" readonly="1" nolabel="1">
                                 <list create="false" delete="false" edit="false">
-                                    <field name="product_id"/>
-                                    <field name="concept"/>
-                                    <field name="parameter_id" optional="hide"/>
-                                    <field name="application_method"/>
-                                    <field name="base_amount" sum="Total Base"/>
-                                    <field name="percentage"/>
-                                    <field name="amount" sum="Total Comisión"/>
-                                    <field name="employee_divisible" optional="hide"/>
-                                    <field name="currency_id" column_invisible="True"/>
+                                    <field name="product_id" />
+                                    <field name="concept" />
+                                    <field name="parameter_id" optional="hide" />
+                                    <field name="application_method" />
+                                    <field name="base_amount" sum="Total Base" />
+                                    <field name="percentage" />
+                                    <field name="amount" sum="Total Comisión" />
+                                    <field name="employee_divisible" optional="hide" />
+                                    <field name="currency_id" column_invisible="True" />
                                 </list>
                             </field>
                         </page>
@@ -70,22 +70,22 @@
         <field name="name">invoice.commission.line.list.report.detail</field>
         <field name="model">invoice.commission.line</field>
         <field name="inherit_id"
-               ref="intelli_commision.view_invoice_commission_line_list_report"/>
+            ref="intelli_commision.view_invoice_commission_line_list_report" />
         <field name="arch" type="xml">
             <!-- Número Factura repetía exactamente lo que ya muestra la
                  columna Factura, así que se retira de la lista. -->
-            <field name="invoice_number" position="replace"/>
+            <field name="invoice_number" position="replace" />
 
             <field name="commission_amount" position="before">
-                <field name="concept_summary" optional="show"/>
-                <field name="commission_base" optional="show" sum="Total Base"/>
-                <field name="effective_percentage" optional="show"/>
-                <field name="percentage_summary" optional="show"/>
+                <field name="concept_summary" optional="show" />
+                <field name="commission_base" optional="show" sum="Total Base" />
+                <field name="effective_percentage" optional="show" />
+                <field name="percentage_summary" optional="show" />
             </field>
             <field name="invoice_id" position="after">
-                <field name="commission_period_name" optional="show"/>
-                <field name="commission_sequence" optional="show"/>
-                <field name="client_year" optional="hide"/>
+                <field name="commission_period_name" optional="show" />
+                <field name="commission_sequence" optional="show" />
+                <field name="client_year" optional="hide" />
             </field>
         </field>
     </record>
@@ -94,13 +94,13 @@
         <field name="name">invoice.commission.line.search.report.detail</field>
         <field name="model">invoice.commission.line</field>
         <field name="inherit_id"
-               ref="intelli_commision.view_invoice_commission_line_search_report"/>
+            ref="intelli_commision.view_invoice_commission_line_search_report" />
         <field name="arch" type="xml">
             <xpath expr="//group" position="inside">
                 <filter name="group_period" string="Periodo"
-                        context="{'group_by': 'commission_period_name'}"/>
+                    context="{'group_by': 'commission_period_name'}" />
                 <filter name="group_sequence" string="Secuencia"
-                        context="{'group_by': 'commission_sequence'}"/>
+                    context="{'group_by': 'commission_sequence'}" />
             </xpath>
         </field>
     </record>

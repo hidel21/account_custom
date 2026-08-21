@@ -143,7 +143,8 @@ class InvoiceCommissionDetail(models.Model):
     commission_sequence = fields.Integer(
         string='Secuencia',
         related='commission_line_id.commission_sequence',
-        store=True)
+        store=True,
+        aggregator=None)
 
     state = fields.Selection(
         selection=[

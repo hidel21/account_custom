@@ -1,7 +1,7 @@
 {
-    'name': "Account Custom - Intelli Next",
-    'summary': "Desarrollos contables personalizados de Intelli Next",
-    'description': """
+    "name": "Account Custom - Intelli Next",
+    "summary": "Desarrollos contables personalizados de Intelli Next",
+    "description": """
 Desarrollos contables a medida de Intelli Next
 ==============================================
 
@@ -27,26 +27,26 @@ Aquí se añade:
   el Reporte de Comisiones.
 * Periodo (mes y año) que se liquida, para las comisiones de licenciamiento.
 """,
-    'author': "Hidelberg Martinez",
-    'website': "https://intelli-next.com",
-    'category': 'Accounting/Accounting',
-    'version': '18.0.1.6.0',
-    'license': 'LGPL-3',
-    'depends': [
-        'account',
-        'intelli_commision',
+    "author": "Hidelberg Martinez",
+    "website": "https://intelli-next.com",
+    "category": "Accounting/Accounting",
+    "version": "18.0.1.9.0",
+    "license": "LGPL-3",
+    "depends": [
+        "account",
+        "intelli_commision",
     ],
-    'data': [
-        'security/ir.model.access.csv',
-        'data/ir_cron.xml',
-        'views/commission_parameter_views.xml',
-        'views/invoice_commission_detail_views.xml',
-        'views/invoice_commission_line_views.xml',
-        'views/account_move_views.xml',
-        'views/account_move_line_views.xml',
+    "data": [
+        "security/ir.model.access.csv",
+        "data/ir_cron.xml",
+        "views/commission_parameter_views.xml",
+        "views/invoice_commission_detail_views.xml",
+        "views/invoice_commission_line_views.xml",
+        "views/account_move_views.xml",
+        "views/account_move_line_views.xml",
     ],
-    'post_init_hook': 'post_init_hook',
-    'installable': True,
-    'application': True,
-    'auto_install': False,
+    "post_init_hook": "post_init_hook",
+    "installable": True,
+    "application": True,
+    "auto_install": False,
 }

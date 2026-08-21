@@ -51,7 +51,7 @@
             <xpath expr="//page[@name='commision']//field[@name='commission_line_ids']//field[@name='state']"
                    position="attributes">
                 <attribute name="decoration-muted">state in ('draft', 'closed')</attribute>
-                <attribute name="decoration-info">state == 'calculated'</attribute>
+                <attribute name="decoration-info">state in ('calculated', 'client_paid')</attribute>
                 <attribute name="decoration-warning">state == 'out_of_cycle'</attribute>
                 <attribute name="decoration-success">state == 'paid'</attribute>
                 <attribute name="decoration-danger">state == 'overdue'</attribute>

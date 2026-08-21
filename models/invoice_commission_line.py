@@ -1,8 +1,12 @@
+import logging
+
 from odoo import api, fields, models
 from odoo.tools.misc import formatLang
 
 from .commission_parameter import COMMISSION_CONCEPTS
 from .commission_state import COMMISSION_STATES, COMMISSION_STATE_HELP
+
+_logger = logging.getLogger(__name__)
 
 
 class InvoiceCommissionLine(models.Model):
@@ -64,6 +68,7 @@ class InvoiceCommissionLine(models.Model):
         string='Año del Cliente',
         related='invoice_id.commission_client_year',
         store=True,
+        aggregator=None,
         help="Años cumplidos de relación con el cliente cuando se emitió la "
              "factura.")
 
@@ -91,8 +96,44 @@ class InvoiceCommissionLine(models.Model):
         related='invoice_id.commission_sequence',
         store=True,
         index=True,
+        # Sumar números de orden en el pie de un grupo no significa nada: el
+        # «37» que salía era la suma de las secuencias de las 14 facturas.
+        aggregator=None,
         help="Número de orden de la factura entre las de licenciamiento de "
              "su cliente.")
+
+    # ------------------------------------------------------------------
+    # Qué conceptos se pueden elegir
+    # ------------------------------------------------------------------
+
+    @api.depends('invoice_id', 'employee_id')
+    def _compute_available_param_ids(self):
+        """Acota los conceptos a los que de verdad pueden pagar algo.
+
+        El módulo original ya filtra por el departamento del empleado y por los
+        productos de la factura. Le falta la compañía: un producto de otra
+        compañía nunca va a comisionar en esta factura, así que ofrecer sus
+        tarifas solo lleva a elegir un concepto que acaba calculando cero.
+
+        Un producto sin compañía asignada vale para todas, que es el caso
+        habitual del catálogo.
+        """
+        super()._compute_available_param_ids()
+        for record in self:
+            if not record.available_param_ids:
+                continue
+            compania = record.invoice_id.company_id
+            aplicables = record.available_param_ids.browse()
+            for inv_line in record.invoice_id.invoice_line_ids.filtered(
+                    lambda l: l.product_id):
+                plantilla = inv_line.product_id.product_tmpl_id
+                reglas = plantilla.commission_line_ids.filtered(
+                    lambda r: (
+                        r.department_id == record.employee_id.department_id
+                        and (not r.company_id or r.company_id == compania)
+                    ))
+                aplicables |= reglas.parameter_id
+            record.available_param_ids = aplicables
 
     @api.depends('params_ids', 'available_param_ids', 'client_year')
     def _compute_param_alert(self):
@@ -108,6 +149,26 @@ class InvoiceCommissionLine(models.Model):
                 lambda p: p.has_year_condition())
 
             avisos = []
+
+            # El caso más silencioso de todos: se eligió un parámetro que no
+            # tiene ninguna tarifa para el departamento de este empleado en los
+            # productos de la factura. El cálculo no encuentra nada que aplicar,
+            # la comisión sale en cero y nada lo explica. Pasa con los
+            # parámetros duplicados: hay tres «Año 1» casi idénticos y solo
+            # algunos están configurados para cada departamento.
+            #
+            # available_param_ids, que ya calcula el módulo original, es
+            # exactamente la lista de parámetros que sí tienen tarifa aquí, así
+            # que la comprobación es la diferencia entre lo elegido y eso.
+            sin_tarifa = line.params_ids - line.available_param_ids
+            if sin_tarifa and line.employee_id:
+                avisos.append(
+                    "No hay tarifa de %s para estos productos, así que %s no "
+                    "suma nada: %s." % (
+                        line.department_id.name or 'ese departamento',
+                        'ese parámetro' if len(sin_tarifa) == 1 else 'esos parámetros',
+                        ', '.join(sin_tarifa.mapped('name'))))
+
             if len(con_condicion) > 1:
                 # Es el caso real detectado: las reglas no se excluyen, se
                 # suman, así que marcar los dos paga la suma de ambos.
@@ -124,12 +185,16 @@ class InvoiceCommissionLine(models.Model):
                             year, ', '.join(fuera.mapped('name'))))
             line.param_alert = ' '.join(avisos) or False
 
-            if year and line.available_param_ids:
-                aplican = line.available_param_ids.filtered(
-                    lambda p: p.has_year_condition() and p.matches_year(year))
-                line.param_suggestion = ', '.join(aplican.mapped('name')) or False
-            else:
-                line.param_suggestion = False
+            # La sugerencia son los parámetros que de verdad tienen tarifa
+            # aquí. Si hay condición de año, se acotan a los que corresponden
+            # al año del cliente; si no, se ofrecen todos los disponibles, que
+            # es lo útil cuando el problema es haber elegido uno sin tarifa.
+            disponibles = line.available_param_ids
+            if year:
+                con_año = disponibles.filtered(lambda p: p.has_year_condition())
+                if con_año:
+                    disponibles = con_año.filtered(lambda p: p.matches_year(year))
+            line.param_suggestion = ', '.join(disponibles.mapped('name')) or False
 
     @api.onchange('params_ids', 'employee_id')
     def _onchange_params_year(self):

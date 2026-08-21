@@ -13,78 +13,84 @@ _logger = logging.getLogger(__name__)
 # atributo suelto lanzaría AttributeError. El contexto sí propaga a todas las
 # llamadas anidadas de compute_commision_invoice, que se hacen todas sobre el
 # mismo self.
-DETAIL_SINK = 'commission_detail_sink'
+DETAIL_SINK = "commission_detail_sink"
 
 
 class AccountMove(models.Model):
-    _inherit = 'account.move'
+    _inherit = "account.move"
 
     # Se renombra para que la barra de estado de la factura hable igual que
     # la columna de sus líneas: dejar "Calculada" arriba y "Por Liquidar"
     # abajo se lee como si fueran cosas distintas.
     commission_state = fields.Selection(
         selection=[
-            ('draft', 'Borrador'),
-            ('calculated', 'Por Liquidar'),
-            ('paid', 'Liquidada'),
+            ("draft", "Borrador"),
+            ("calculated", "Por Liquidar"),
+            ("paid", "Liquidada"),
         ],
-        string='Estado Comisión',
-        default='draft',
+        string="Estado Comisión",
+        default="draft",
         copy=False,
         help="Estado del proceso de comisiones de esta factura. Resume el de "
-             "sus líneas: pasa a Liquidada cuando todas lo están.")
+        "sus líneas: pasa a Liquidada cuando todas lo están.",
+    )
 
     commission_period_name = fields.Char(
-        string='Periodo',
-        compute='_compute_commission_period_name',
+        string="Periodo",
+        compute="_compute_commission_period_name",
         store=True,
         index=True,
         copy=False,
         help="Mes y año de la factura, en formato MM/AAAA. Es el periodo al "
-             "que corresponde la comisión.")
+        "que corresponde la comisión.",
+    )
 
     commission_sequence = fields.Integer(
-        string='Secuencia',
-        compute='_compute_client_history',
+        string="Secuencia",
+        compute="_compute_client_history",
         store=True,
         index=True,
         copy=False,
         help="Número de orden de esta factura entre las facturas de "
-             "licenciamiento de su cliente: 1 es la primera que se le emitió, "
-             "2 la segunda, y así. Las facturas que no llevan licenciamiento "
-             "no cuentan y se quedan en 0.")
+        "licenciamiento de su cliente: 1 es la primera que se le emitió, "
+        "2 la segunda, y así. Las facturas que no llevan licenciamiento "
+        "no cuentan y se quedan en 0.",
+    )
 
     commission_client_year = fields.Integer(
-        string='Año del Cliente',
-        compute='_compute_client_history',
+        string="Año del Cliente",
+        compute="_compute_client_history",
         store=True,
         copy=False,
         help="Años cumplidos desde la primera factura de licenciamiento del "
-             "cliente: 1 durante los doce meses siguientes, 2 en los doce "
-             "siguientes, y así. Es el número que distingue un licenciamiento "
-             "de año 1 de una renovación.")
+        "cliente: 1 durante los doce meses siguientes, 2 en los doce "
+        "siguientes, y así. Es el número que distingue un licenciamiento "
+        "de año 1 de una renovación.",
+    )
 
     # El desglose de todas las líneas de comisión de la factura, en plano.
     # Se apoya en que invoice.commission.detail.invoice_id es un related
     # almacenado, lo que permite recorrerlo como One2many desde la factura.
     commission_detail_ids = fields.One2many(
-        comodel_name='invoice.commission.detail',
-        inverse_name='invoice_id',
-        string='Desglose de Comisiones',
+        comodel_name="invoice.commission.detail",
+        inverse_name="invoice_id",
+        string="Desglose de Comisiones",
         readonly=True,
         help="Una fila por empleado y concepto, con la base y el porcentaje "
-             "con los que se calculó cada comisión.")
+        "con los que se calculó cada comisión.",
+    )
 
     # ------------------------------------------------------------------
     # Periodo del cliente
     # ------------------------------------------------------------------
 
-    @api.depends('invoice_date')
+    @api.depends("invoice_date")
     def _compute_commission_period_name(self):
         for move in self:
             fecha = move.invoice_date
             move.commission_period_name = (
-                '%02d/%04d' % (fecha.month, fecha.year) if fecha else False)
+                "%02d/%04d" % (fecha.month, fecha.year) if fecha else False
+            )
 
     @api.model
     def _period_product_templates(self):
@@ -94,12 +100,21 @@ class AccountMove(models.Model):
         modo que ampliar o reducir lo que cuenta sea marcar una casilla y no
         tocar el cálculo.
         """
-        rules = self.env['product.commission.line'].sudo().search(
-            [('parameter_id.counts_for_period', '=', True)])
+        rules = (
+            self.env["product.commission.line"]
+            .sudo()
+            .search([("parameter_id.counts_for_period", "=", True)])
+        )
         return rules.product_tmpl_id
 
-    @api.depends('commercial_partner_id', 'company_id', 'invoice_date',
-                 'move_type', 'state', 'invoice_line_ids.product_id')
+    @api.depends(
+        "commercial_partner_id",
+        "company_id",
+        "invoice_date",
+        "move_type",
+        "state",
+        "invoice_line_ids.product_id",
+    )
     def _compute_client_history(self):
         """Posición de la factura y año de relación, en una sola pasada.
 
@@ -114,7 +129,8 @@ class AccountMove(models.Model):
         if not templates:
             _logger.warning(
                 "account_custom: ninguna tarifa está marcada como «Cuenta "
-                "para el periodo», así que no se puede numerar nada.")
+                "para el periodo», así que no se puede numerar nada."
+            )
             for move in self:
                 move.commission_sequence = 0
                 move.commission_client_year = 0
@@ -126,9 +142,11 @@ class AccountMove(models.Model):
             # todavía no es una factura y una cancelada dejó de serlo. Las
             # que no cuentan se quedan en 0, que se lee como "sin periodo" y
             # no como una posición real.
-            if (move.move_type != 'out_invoice'
-                    or move.state != 'posted'
-                    or not move.commercial_partner_id):
+            if (
+                move.move_type != "out_invoice"
+                or move.state != "posted"
+                or not move.commercial_partner_id
+            ):
                 move.commission_sequence = 0
                 move.commission_client_year = 0
                 continue
@@ -138,17 +156,20 @@ class AccountMove(models.Model):
         for (company_id, partner_id), moves in grouped.items():
             siblings = self.sudo().search(
                 [
-                    ('company_id', '=', company_id),
-                    ('commercial_partner_id', '=', partner_id),
-                    ('move_type', '=', 'out_invoice'),
-                    ('state', '=', 'posted'),
-                    ('invoice_line_ids.product_id.product_tmpl_id',
-                     'in', templates.ids),
+                    ("company_id", "=", company_id),
+                    ("commercial_partner_id", "=", partner_id),
+                    ("move_type", "=", "out_invoice"),
+                    ("state", "=", "posted"),
+                    (
+                        "invoice_line_ids.product_id.product_tmpl_id",
+                        "in",
+                        templates.ids,
+                    ),
                 ],
-                order='invoice_date asc, id asc')
+                order="invoice_date asc, id asc",
+            )
             position = {
-                move_id: index
-                for index, move_id in enumerate(siblings.ids, start=1)
+                move_id: index for index, move_id in enumerate(siblings.ids, start=1)
             }
             primera = siblings[:1].invoice_date
             for move in moves:
@@ -157,8 +178,9 @@ class AccountMove(models.Model):
                 posicion = position.get(move._origin.id, 0)
                 move.commission_sequence = posicion
                 if posicion and primera and move.invoice_date:
-                    move.commission_client_year = relativedelta(
-                        move.invoice_date, primera).years + 1
+                    move.commission_client_year = (
+                        relativedelta(move.invoice_date, primera).years + 1
+                    )
                 else:
                     move.commission_client_year = 0
 
@@ -190,26 +212,38 @@ class AccountMove(models.Model):
         las recomputaciones pendientes en memoria: si no se fuerzan aquí, la
         factura queda bien y el reporte sigue enseñando el número viejo.
         """
-        moves = self.sudo().search([('move_type', '=', 'out_invoice')])
+        moves = self.sudo().search([("move_type", "=", "out_invoice")])
         self._recompute_stored(
-            moves, ('commission_sequence', 'commission_client_year',
-                    'commission_period_name'))
+            moves,
+            ("commission_sequence", "commission_client_year", "commission_period_name"),
+        )
 
-        lines = self.env['invoice.commission.line'].sudo().search(
-            [('invoice_id', 'in', moves.ids)])
+        lines = (
+            self.env["invoice.commission.line"]
+            .sudo()
+            .search([("invoice_id", "in", moves.ids)])
+        )
         self._recompute_stored(
-            lines, ('commission_sequence', 'client_year', 'commission_period_name'))
+            lines, ("commission_sequence", "client_year", "commission_period_name")
+        )
 
-        details = self.env['invoice.commission.detail'].sudo().search(
-            [('commission_line_id', 'in', lines.ids)])
+        details = (
+            self.env["invoice.commission.detail"]
+            .sudo()
+            .search([("commission_line_id", "in", lines.ids)])
+        )
         self._recompute_stored(
-            details, ('commission_sequence', 'commission_period_name'))
+            details, ("commission_sequence", "commission_period_name")
+        )
 
         self.env.flush_all()
         _logger.info(
             "account_custom: periodo y año de relación renumerados en %s "
             "facturas, %s líneas de comisión y %s filas de desglose.",
-            len(moves), len(lines), len(details))
+            len(moves),
+            len(lines),
+            len(details),
+        )
         return len(moves)
 
     @api.model
@@ -224,8 +258,11 @@ class AccountMove(models.Model):
         No toca importes ni estados: solo la fecha, y solo en las comisiones
         que aún no se han liquidado.
         """
-        lines = self.env['invoice.commission.line'].sudo().search(
-            [('state', '=', 'calculated')])
+        lines = (
+            self.env["invoice.commission.line"]
+            .sudo()
+            .search([("state", "=", "calculated")])
+        )
         cambiadas = 0
         for line in lines:
             fecha = line.invoice_id.commission_payment_date or False
@@ -240,9 +277,15 @@ class AccountMove(models.Model):
         _logger.info(
             "account_custom: fechas de cobro sincronizadas — %s actualizadas "
             "de %s revisadas; %s quedan listas para pagar.",
-            cambiadas, len(lines), len(listas))
-        return {'revisadas': len(lines), 'fechas': cambiadas,
-                'listas_para_pagar': len(listas)}
+            cambiadas,
+            len(lines),
+            len(listas),
+        )
+        return {
+            "revisadas": len(lines),
+            "fechas": cambiadas,
+            "listas_para_pagar": len(listas),
+        }
 
     @api.model
     def _cron_recompute_commissions(self, limit=None, only_missing_detail=True):
@@ -261,8 +304,9 @@ class AccountMove(models.Model):
         cambio, con el importe anterior y el nuevo.
         """
         candidates = self.search(
-            [('state', '=', 'posted'), ('commission_state', '=', 'calculated')],
-            order='invoice_date asc, id asc')
+            [("state", "=", "posted"), ("commission_state", "=", "calculated")],
+            order="invoice_date asc, id asc",
+        )
 
         skipped_paid = processed = failed = 0
         changes = []
@@ -270,7 +314,7 @@ class AccountMove(models.Model):
             lines = move.commission_line_ids
             if not lines:
                 continue
-            if any(line.state == 'paid' for line in lines):
+            if any(line.state == "paid" for line in lines):
                 skipped_paid += 1
                 continue
             if only_missing_detail and lines.detail_ids:
@@ -284,8 +328,8 @@ class AccountMove(models.Model):
             except Exception as err:  # noqa: BLE001 - se registra y se sigue
                 failed += 1
                 _logger.warning(
-                    "account_custom: no se pudo recalcular %s: %s",
-                    move.name, err)
+                    "account_custom: no se pudo recalcular %s: %s", move.name, err
+                )
                 continue
 
             processed += 1
@@ -293,10 +337,18 @@ class AccountMove(models.Model):
                 previous = before.get(line.id)
                 if previous is None:
                     continue
-                if move.currency_id.compare_amounts(
-                        line.commission_amount, previous) != 0:
-                    changes.append((move.name, line.employee_id.name,
-                                    previous, line.commission_amount))
+                if (
+                    move.currency_id.compare_amounts(line.commission_amount, previous)
+                    != 0
+                ):
+                    changes.append(
+                        (
+                            move.name,
+                            line.employee_id.name,
+                            previous,
+                            line.commission_amount,
+                        )
+                    )
 
             if limit and processed >= limit:
                 break
@@ -305,17 +357,25 @@ class AccountMove(models.Model):
             "account_custom: recálculo en lote — %s facturas recalculadas, "
             "%s omitidas por tener comisiones pagadas, %s con error, "
             "%s importes modificados.",
-            processed, skipped_paid, failed, len(changes))
+            processed,
+            skipped_paid,
+            failed,
+            len(changes),
+        )
         for name, employee, previous, current in changes:
             _logger.warning(
                 "account_custom: %s — %s: %s → %s",
-                name, employee or '?', previous, current)
+                name,
+                employee or "?",
+                previous,
+                current,
+            )
 
         return {
-            'processed': processed,
-            'skipped_paid': skipped_paid,
-            'failed': failed,
-            'changes': changes,
+            "processed": processed,
+            "skipped_paid": skipped_paid,
+            "failed": failed,
+            "changes": changes,
         }
 
     # ------------------------------------------------------------------
@@ -332,7 +392,7 @@ class AccountMove(models.Model):
 
     def _calculate_base_amount(self, inv_line, rule):
         """Añade el margen del proyecto a las dos bases del módulo original."""
-        if rule.application_method == 'margin':
+        if rule.application_method == "margin":
             return self._get_project_margin(inv_line)
         return super()._calculate_base_amount(inv_line, rule)
 
@@ -369,35 +429,41 @@ class AccountMove(models.Model):
         if not distribution:
             return 0.0
 
-        AnalyticLine = self.env['account.analytic.line'].sudo()
-        MoveLine = self.env['account.move.line'].sudo()
+        AnalyticLine = self.env["account.analytic.line"].sudo()
+        MoveLine = self.env["account.move.line"].sudo()
         investment = 0.0
         for key, percentage in distribution.items():
             # Una clave puede referirse a varias cuentas a la vez ("5,7").
-            account_ids = [int(part) for part in str(key).split(',') if part]
+            account_ids = [int(part) for part in str(key).split(",") if part]
             if not account_ids:
                 continue
 
-            costs = AnalyticLine.search([
-                ('account_id', 'in', account_ids),
-                ('amount', '<', 0),
-            ])
-            total_cost = -sum(costs.mapped('amount'))
+            costs = AnalyticLine.search(
+                [
+                    ("account_id", "in", account_ids),
+                    ("amount", "<", 0),
+                ]
+            )
+            total_cost = -sum(costs.mapped("amount"))
             if not total_cost:
                 continue
 
-            peers = MoveLine.search([
-                ('distribution_analytic_account_ids', 'in', account_ids),
-                ('move_id.move_type', '=', 'out_invoice'),
-                ('move_id.state', '=', 'posted'),
-                ('display_type', '=', 'product'),
-            ])
-            billed = sum(peers.mapped('price_subtotal'))
+            peers = MoveLine.search(
+                [
+                    ("distribution_analytic_account_ids", "in", account_ids),
+                    ("move_id.move_type", "=", "out_invoice"),
+                    ("move_id.state", "=", "posted"),
+                    ("display_type", "=", "product"),
+                ]
+            )
+            billed = sum(peers.mapped("price_subtotal"))
             share = (inv_line.price_subtotal / billed) if billed else 1.0
             investment += total_cost * share * (percentage or 0.0) / 100.0
         return investment
 
-    def _distribute_commission(self, commission_amount, rule, line_commissions, inv_line):
+    def _distribute_commission(
+        self, commission_amount, rule, line_commissions, inv_line
+    ):
         """Reparte la comisión (lógica original) y anota el desglose.
 
         El reparto en sí lo sigue haciendo el módulo original: aquí solo se
@@ -405,7 +471,8 @@ class AccountMove(models.Model):
         con qué base, que es lo único que el cálculo original no conserva.
         """
         res = super()._distribute_commission(
-            commission_amount, rule, line_commissions, inv_line)
+            commission_amount, rule, line_commissions, inv_line
+        )
 
         sink = self.env.context.get(DETAIL_SINK)
         if sink is None:
@@ -418,8 +485,10 @@ class AccountMove(models.Model):
             lambda emp: (
                 emp.employee_id.department_id == rule.department_id
                 and rule.parameter_id in emp.params_ids
-                and (not emp.commisionable_line_ids
-                     or inv_line in emp.commisionable_line_ids)
+                and (
+                    not emp.commisionable_line_ids
+                    or inv_line in emp.commisionable_line_ids
+                )
             )
         )
         if not eligible_lines:
@@ -434,20 +503,26 @@ class AccountMove(models.Model):
         amount_share = commission_amount / divisor
 
         for emp_line in eligible_lines:
-            sink.append({
-                'commission_line_id': emp_line.id,
-                'move_line_id': inv_line.id,
-                'parameter_id': rule.parameter_id.id,
-                'application_method': rule.application_method,
-                'calculation_method': rule.calculation_method,
-                'base_amount': base_share,
-                'percentage': (
-                    rule.percentage if rule.calculation_method == 'percentage' else 0.0),
-                'fixed_amount': (
-                    rule.fixed_amount if rule.calculation_method == 'fixed' else 0.0),
-                'amount': amount_share,
-                'employee_divisible': rule.employee_divisible,
-            })
+            sink.append(
+                {
+                    "commission_line_id": emp_line.id,
+                    "move_line_id": inv_line.id,
+                    "parameter_id": rule.parameter_id.id,
+                    "application_method": rule.application_method,
+                    "calculation_method": rule.calculation_method,
+                    "base_amount": base_share,
+                    "percentage": (
+                        rule.percentage
+                        if rule.calculation_method == "percentage"
+                        else 0.0
+                    ),
+                    "fixed_amount": (
+                        rule.fixed_amount if rule.calculation_method == "fixed" else 0.0
+                    ),
+                    "amount": amount_share,
+                    "employee_divisible": rule.employee_divisible,
+                }
+            )
 
         return res
 
@@ -463,6 +538,6 @@ class AccountMove(models.Model):
         # idempotente y así no quedan filas de un cálculo anterior.
         self.commission_line_ids.detail_ids.unlink()
         if sink:
-            self.env['invoice.commission.detail'].create(sink)
+            self.env["invoice.commission.detail"].create(sink)
 
         return res
