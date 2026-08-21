@@ -32,6 +32,10 @@ class InvoiceCommissionLine(models.Model):
         compute='_compute_effective_percentage',
         store=True,
         digits=(5, 2),
+        # Sumar porcentajes en el pie de un grupo no significa nada: el «298»
+        # que salía era la suma de los porcentajes de 46 comisiones. La media
+        # tampoco serviría, porque habría que ponderarla por la base.
+        aggregator=None,
         help="Comisión dividida entre la base. Cuando la línea agrupa varios "
              "conceptos con tarifas distintas, es el porcentaje medio "
              "resultante; el detalle por concepto está en el desglose.")
