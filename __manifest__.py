@@ -30,7 +30,7 @@ Aquí se añade:
     'author': "Hidelberg Martinez",
     'website': "https://intelli-next.com",
     'category': 'Accounting/Accounting',
-    'version': '18.0.1.5.0',
+    'version': '18.0.1.6.0',
     'license': 'LGPL-3',
     'depends': [
         'account',
@@ -43,6 +43,7 @@ Aquí se añade:
         'views/invoice_commission_detail_views.xml',
         'views/invoice_commission_line_views.xml',
         'views/account_move_views.xml',
+        'views/account_move_line_views.xml',
     ],
     'post_init_hook': 'post_init_hook',
     'installable': True,

@@ -1,0 +1,512 @@
+<title>Proyectos y departamentos en bloque</title>
+<style>
+  :root {
+    --paper:#F1F4F3; --surface:#FFFFFF; --surface-2:#E5ECEA; --ink:#131A18;
+    --ink-muted:#576763; --ink-faint:#83938F; --accent:#1D5F5A; --accent-bg:#DFEDEA;
+    --rule:#CFDBD8; --ok:#1B6B4C; --ok-bg:#E1F0E9; --warn:#8A5A0F; --warn-bg:#F7EEDD;
+    --risk:#9B2C2C; --risk-bg:#F8E7E5;
+    --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --paper:#101615; --surface:#161F1D; --surface-2:#1E2A27; --ink:#E3EBE9;
+    --ink-muted:#A5B5B1; --ink-faint:#7C8C88; --accent:#7FC7BE; --accent-bg:#13302C;
+    --rule:#2A3835; --ok:#62C79C; --ok-bg:#14291F; --warn:#D9A34A; --warn-bg:#2C2416;
+    --risk:#E38B8B; --risk-bg:#31201F; } }
+  :root[data-theme="dark"] {
+    --paper:#101615; --surface:#161F1D; --surface-2:#1E2A27; --ink:#E3EBE9;
+    --ink-muted:#A5B5B1; --ink-faint:#7C8C88; --accent:#7FC7BE; --accent-bg:#13302C;
+    --rule:#2A3835; --ok:#62C79C; --ok-bg:#14291F; --warn:#D9A34A; --warn-bg:#2C2416;
+    --risk:#E38B8B; --risk-bg:#31201F; }
+
+  * { box-sizing:border-box; }
+  body { background:var(--paper); color:var(--ink); font-family:var(--sans);
+         font-size:17px; line-height:1.65; margin:0; padding:0 1.25rem 5rem;
+         -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:50rem; margin:0 auto; }
+  .prose { max-width:38rem; }
+
+  header.masthead { padding:3.5rem 0 1.75rem; border-bottom:2px solid var(--ink);
+                    display:flex; flex-direction:column; gap:.8rem; }
+  .eyebrow { font-family:var(--mono); font-size:.72rem; letter-spacing:.14em;
+             text-transform:uppercase; color:var(--accent); margin:0; }
+  h1 { font-family:var(--serif); font-weight:400; font-size:clamp(2.1rem,6vw,3rem);
+       line-height:1.08; margin:0; text-wrap:balance; letter-spacing:-.01em; }
+  .standfirst { margin:0; color:var(--ink-muted); font-size:1.1rem; max-width:36rem; }
+
+  .intro { background:var(--surface); border:1px solid var(--rule); padding:1.25rem 1.4rem; margin-top:1.5rem; }
+  .intro h3 { margin:0 0 .4rem; font-size:1rem; }
+  .intro p { margin:0 0 .6rem; color:var(--ink-muted); font-size:.97rem; }
+  .intro p:last-child { margin:0; }
+
+  section { margin-top:3rem; }
+  h2 { font-family:var(--serif); font-weight:400; font-size:1.75rem; line-height:1.2;
+       margin:0 0 .4rem; text-wrap:balance; }
+  h2 .parte { font-family:var(--mono); font-size:.72rem; color:var(--accent);
+              letter-spacing:.14em; text-transform:uppercase; display:block; margin-bottom:.35rem; }
+  h3 { font-size:1rem; font-weight:650; margin:1.4rem 0 .5rem; }
+  p { margin:0 0 .9rem; }
+  b.ui { font-weight:650; }
+
+  .paso { background:var(--surface); border:1px solid var(--rule); margin-top:1.4rem; }
+  .paso > .head { display:flex; align-items:flex-start; gap:.9rem; padding:1rem 1.2rem;
+                  border-bottom:1px solid var(--rule); background:var(--surface-2); }
+  .paso .idx { font-family:var(--serif); font-size:1.5rem; line-height:1; color:var(--accent);
+               min-width:1.8rem; padding-top:.1rem; }
+  .paso .title { flex:1; min-width:0; }
+  .paso .title h3 { margin:0; font-size:1.08rem; font-weight:650; }
+  .paso .title .donde { font-size:.87rem; color:var(--ink-muted); margin-top:.2rem; }
+  .marca { font-family:var(--mono); font-size:.66rem; letter-spacing:.07em; text-transform:uppercase;
+           padding:.22rem .55rem; border-radius:2px; white-space:nowrap; }
+  .marca.clave { background:var(--warn-bg); color:var(--warn); }
+  .marca.ok { background:var(--ok-bg); color:var(--ok); }
+  .paso > .body { padding:1.2rem; }
+  .rot { font-family:var(--mono); font-size:.7rem; letter-spacing:.12em; text-transform:uppercase;
+         color:var(--ink-faint); margin:0 0 .5rem; }
+  .paso ol, .paso ul { margin:0 0 1.1rem; padding-left:1.4rem; }
+  .paso li { margin-bottom:.5rem; }
+  .paso li:last-child { margin-bottom:0; }
+  .ver { background:var(--accent-bg); padding:1rem 1.15rem; }
+  .ver .rot { color:var(--accent); }
+  .ver ul { margin:0; padding-left:1.25rem; }
+  .ver > p:last-child { margin-bottom:0; }
+  .ojo { font-size:.93rem; color:var(--ink-muted); border-left:3px solid var(--warn);
+         padding:.15rem 0 .15rem .9rem; margin-top:1.1rem; }
+  .paso .foot { display:flex; align-items:center; gap:.65rem; padding:.75rem 1.2rem;
+                border-top:1px dashed var(--rule); font-size:.9rem; color:var(--ink-muted); }
+  .paso .foot input { width:1.1rem; height:1.1rem; accent-color:var(--accent); cursor:pointer; }
+  .paso .foot label { cursor:pointer; user-select:none; }
+
+  .pantalla { font-family:var(--mono); font-size:.82rem; line-height:1.5; background:var(--surface-2);
+              border:1px solid var(--rule); padding:.9rem 1rem; overflow-x:auto; margin:0 0 1.1rem;
+              white-space:pre; color:var(--ink-muted); }
+  .pantalla b { color:var(--accent); font-weight:650; }
+
+  .alto { background:var(--surface); border:1px solid var(--rule); border-top:4px solid var(--warn);
+          padding:1.1rem 1.25rem; margin-top:1rem; }
+  .alto.rojo { border-top-color:var(--risk); }
+  .alto h3 { margin:0 0 .4rem; font-size:1rem; }
+  .alto p { margin:0; font-size:.96rem; color:var(--ink-muted); }
+  .alto p + p { margin-top:.55rem; }
+
+  .scroll { overflow-x:auto; border:1px solid var(--rule); background:var(--surface); margin:0 0 1.1rem; }
+  table { border-collapse:collapse; width:100%; font-size:.92rem; }
+  th,td { padding:.55rem .8rem; text-align:left; border-bottom:1px solid var(--rule); }
+  th { font-family:var(--mono); font-size:.68rem; letter-spacing:.07em; text-transform:uppercase;
+       color:var(--ink-muted); font-weight:500; background:var(--surface-2); white-space:nowrap; }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; font-family:var(--mono); }
+  tbody tr:last-child td { border-bottom:none; }
+
+  .progress { position:sticky; top:0; z-index:5; background:var(--paper); padding:.65rem 0;
+              border-bottom:1px solid var(--rule); display:flex; align-items:center; gap:.85rem;
+              font-family:var(--mono); font-size:.78rem; color:var(--ink-muted); }
+  .progress .bar { flex:1; height:5px; background:var(--rule); border-radius:3px; overflow:hidden; }
+  .progress .bar i { display:block; height:100%; width:0; background:var(--accent); transition:width .25s ease; }
+  .progress button { font:inherit; color:var(--ink-muted); background:none; border:1px solid var(--rule);
+                     padding:.18rem .6rem; border-radius:2px; cursor:pointer; }
+  .progress button:hover { color:var(--accent); border-color:var(--accent); }
+  @media (prefers-reduced-motion:reduce) { .progress .bar i { transition:none; } }
+  a:focus-visible, input:focus-visible, button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+
+  .firma { background:var(--surface); border:1px solid var(--rule); padding:1.3rem;
+           display:grid; grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); gap:1.3rem; }
+  .firma div { border-bottom:1px solid var(--ink-faint); padding-bottom:1.8rem; }
+  .firma span { font-family:var(--mono); font-size:.7rem; letter-spacing:.1em;
+                text-transform:uppercase; color:var(--ink-faint); }
+  footer { margin-top:3.5rem; padding-top:1.25rem; border-top:1px solid var(--rule);
+           font-size:.88rem; color:var(--ink-faint); }
+  @media print { body { background:#fff; color:#000; padding:0; font-size:11pt; }
+    .progress, .paso .foot input { display:none; }
+    .paso, .alto, .scroll, .pantalla { break-inside:avoid; border-color:#bbb; } }
+</style>
+
+<div class="wrap">
+
+<header class="masthead">
+  <p class="eyebrow">Intelli Next · Contabilidad</p>
+  <h1>Proyectos y departamentos en bloque</h1>
+  <p class="standfirst">Cómo asignar la cuenta analítica a muchas facturas de una vez, en lugar
+     de abrirlas una por una. Diez pasos para probarlo y dejarlo validado.</p>
+</header>
+
+<div class="intro">
+  <h3>Qué cambia</h3>
+  <p>Hasta ahora, poner el proyecto o el departamento en una factura obligaba a abrirla, entrar en
+     la línea y usar la ventana de analítica. Una por una.</p>
+  <p>Ahora se seleccionan varias facturas en la lista y se asigna a todas de golpe. Se puede poner
+     el proyecto, el departamento, o los dos.</p>
+  <p>Puedes ir marcando cada paso a medida que lo apruebas. Las marcas se guardan en este
+     navegador, así que puedes cerrar y seguir después.</p>
+</div>
+
+<div class="progress">
+  <span id="count">0 / 10</span>
+  <span class="bar"><i id="bar"></i></span>
+  <button type="button" id="reset">Empezar de nuevo</button>
+</div>
+
+<div class="alto rojo">
+  <h3>Lo único que hay que tener claro antes de empezar</h3>
+  <p>El cambio en bloque solo alcanza a las líneas de <b>la página que estás viendo</b>. La página
+     trae hasta 500 líneas, que son unas 300 facturas.</p>
+  <p>Si seleccionas 2.000 facturas creyendo que las abarcas todas, solo cambiarán las de la
+     primera página y el resto se quedará sin asignar, sin que nada te avise. Por eso el paso 3
+     de esta guía es mirar el contador de la esquina, y no es opcional.</p>
+</div>
+
+<!-- ═══════════ PARTE 1 ═══════════ -->
+<section>
+  <h2><span class="parte">Primera parte</span>Asignar por primera vez</h2>
+  <p class="prose">Empieza con pocas facturas, cinco o seis, para ver el comportamiento antes de
+     lanzarte a un lote grande.</p>
+</section>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">1</span>
+    <div class="title"><h3>Elegir las facturas</h3>
+      <div class="donde">Contabilidad → Proveedores → Facturas de proveedor</div></div>
+    <span class="marca ok">5 min</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>Abre la lista de facturas de proveedor. También sirve la de clientes.</li>
+      <li>Filtra lo que quieras imputar al mismo sitio. Lo más cómodo es por <b class="ui">Proveedor</b>,
+          o por fechas si vas a cerrar un mes.</li>
+      <li>Marca las casillas de la izquierda de las facturas que quieras, o la casilla de la
+          cabecera para marcar todas las de la página.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>Arriba aparece el contador de seleccionadas y, junto a él, el botón <b class="ui">Acciones</b>.</p>
+    </div>
+  </div>
+  <div class="foot"><input type="checkbox" id="p1"><label for="p1">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">2</span>
+    <div class="title"><h3>Abrir la nueva opción</h3>
+      <div class="donde">Acciones → Asignar analítica a las líneas</div></div>
+    <span class="marca ok">2 min</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <p>Pulsa <b class="ui">Acciones</b> y elige <b class="ui">Asignar analítica a las líneas</b>.</p>
+    <div class="pantalla">  <b>⚙ Acciones ▾</b>
+     Exportar
+     Insertar en hoja de cálculo
+     Duplicar
+     Eliminar
+     ─────────────────────────────
+     <b>Asignar analítica a las líneas</b>   ← la nueva
+     Revertir
+     Confirmar asientos</div>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>Se abre otra lista, la de los apuntes de esas facturas, ya filtrada: solo salen las
+         <b>líneas de producto</b>. Las de impuestos y las de cartera no aparecen, porque ahí la
+         analítica no significa nada.</p>
+      <p>Entre las columnas está <b class="ui">Distribución analítica</b>, visible de entrada.</p>
+    </div>
+    <p class="ojo">Es normal que salgan menos líneas que facturas seleccionadas por un lado, y más
+      por otro: una factura con cinco productos aporta cinco líneas, y una de solo impuestos no
+      aporta ninguna.</p>
+  </div>
+  <div class="foot"><input type="checkbox" id="p2"><label for="p2">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">3</span>
+    <div class="title"><h3>Mirar el contador antes de tocar nada</h3>
+      <div class="donde">Esquina superior derecha de la lista</div></div>
+    <span class="marca clave">El paso que no se salta</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>Fíjate en el contador de la esquina. Dirá algo como <b class="ui">1-500 / 1-834</b>.</li>
+      <li>Si el segundo número es <b>mayor</b> que el primero, hay más líneas de las que caben en
+          la página, y el cambio en bloque <b>no las va a alcanzar</b>.</li>
+      <li>En ese caso, vuelve atrás y reduce el lote: filtra por menos proveedores o por un rango
+          de fechas más corto, hasta que quepa en una sola página.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>Lo que buscas es un contador donde los dos números coincidan, por ejemplo
+         <b class="ui">1-48 / 48</b>. Entonces sabes que lo que marques es todo lo que hay.</p>
+    </div>
+    <p class="ojo">Cuando pulses el botón de guardar, Odoo te avisa con letra pequeña de que el
+      cambio solo afecta a la página actual. Ese aviso es fácil de pasar por alto: por eso se
+      comprueba antes.</p>
+  </div>
+  <div class="foot"><input type="checkbox" id="p3"><label for="p3">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">4</span>
+    <div class="title"><h3>Marcar las líneas y abrir la ventana de analítica</h3>
+      <div class="donde">Columna Distribución analítica</div></div>
+    <span class="marca ok">3 min</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>Marca la casilla de la cabecera para seleccionar todas las líneas de la página.</li>
+      <li>Haz clic en la celda de <b class="ui">Distribución analítica</b> de cualquiera de ellas.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>Se abre la ventana <b class="ui">Analítica</b>, con una columna por cada plan
+         —<b class="ui">Proyecto</b> y <b class="ui">Departamentos</b>— y ambas al 0 %.</p>
+      <p>La ventana sale <b>vacía</b>, aunque las líneas ya tuvieran algo puesto. Es normal: al
+         estar cambiando muchas a la vez, no puede mostrar un valor común.</p>
+    </div>
+  </div>
+  <div class="foot"><input type="checkbox" id="p4"><label for="p4">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">5</span>
+    <div class="title"><h3>Decirle qué plan vas a cambiar</h3>
+      <div class="donde">El enlace de la cabecera de cada plan</div></div>
+    <span class="marca clave">Lo menos evidente</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <p>En la cabecera de cada plan hay un enlace pequeño que dice <b class="ui">Actualizar</b> o
+       <b class="ui">No actualizar</b>. <b>Pulsa «Actualizar» solo en el plan que quieras tocar.</b></p>
+    <div class="pantalla">  Analítica
+
+    <b>Proyecto</b> (0%)        <b>Departamentos</b> (0%)     Porcentaje
+    <b>Actualizar</b>            No actualizar          100 %
+    └ vas a cambiar     └ se queda como esté</div>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <ul>
+        <li>Al pulsar <b class="ui">Actualizar</b>, aparece el desplegable para elegir la cuenta de
+            ese plan. <b>Si no lo pulsas, el desplegable no sale</b>: es la causa número uno de
+            «no me deja elegir nada».</li>
+        <li>El plan que dejes en <b class="ui">No actualizar</b> se conserva tal cual en cada línea.
+            Ahí está la gracia: puedes poner el departamento sin tocar el proyecto que ya estaba.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><input type="checkbox" id="p5"><label for="p5">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">6</span>
+    <div class="title"><h3>Elegir la cuenta y guardar</h3>
+      <div class="donde">Agregar una línea → cerrar → Confirmar</div></div>
+    <span class="marca ok">3 min</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>Pulsa <b class="ui">Agregar una línea</b> y elige la cuenta del plan que activaste.</li>
+      <li>Deja el porcentaje en <b>100</b>.</li>
+      <li>Cierra la ventana con la X y pulsa el botón de guardar de la lista.</li>
+      <li>Confirma en el aviso que sale.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>Todas las líneas de la página quedan con la cuenta puesta en la columna
+         <b class="ui">Distribución analítica</b>. Es rápido: 500 líneas tardan unos cuatro
+         segundos.</p>
+    </div>
+  </div>
+  <div class="foot"><input type="checkbox" id="p6"><label for="p6">Correcto</label></div>
+</article>
+
+<!-- ═══════════ PARTE 2 ═══════════ -->
+<section>
+  <h2><span class="parte">Segunda parte</span>Los casos del día a día</h2>
+</section>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">7</span>
+    <div class="title"><h3>Añadir el departamento sin perder el proyecto</h3>
+      <div class="donde">Sobre facturas que ya tienen proyecto puesto</div></div>
+    <span class="marca ok">5 min</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <ol>
+      <li>Repite los pasos 1 a 4 sobre facturas que ya tengan proyecto asignado.</li>
+      <li>Esta vez pulsa <b class="ui">Actualizar</b> <b>solo en Departamentos</b>, y deja
+          Proyecto en <b class="ui">No actualizar</b>.</li>
+      <li>Elige el departamento, guarda y mira la columna.</li>
+    </ol>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>Las dos cuentas conviviendo en la misma línea: el proyecto que ya estaba <b>y</b> el
+         departamento nuevo. Comprobado sobre datos reales.</p>
+      <p>Si el proyecto desapareciera, es que pulsaste <b class="ui">Actualizar</b> también en su
+         columna. Vuelve al paso 5.</p>
+    </div>
+  </div>
+  <div class="foot"><input type="checkbox" id="p7"><label for="p7">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">8</span>
+    <div class="title"><h3>Corregir un proyecto mal puesto</h3>
+      <div class="donde">El mismo camino</div></div>
+    <span class="marca ok">3 min</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <p>Igual que antes, pero activando <b class="ui">Actualizar</b> en Proyecto y eligiendo la
+       cuenta correcta. Lo que había se reemplaza.</p>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>El proyecto cambiado y el departamento intacto. No hace falta borrar nada antes: activar
+         el plan y elegir otra cuenta ya lo sustituye.</p>
+    </div>
+    <p class="ojo">Para <b>quitar</b> un plan sin poner otro, activa <b class="ui">Actualizar</b>
+      en ese plan y no añadas ninguna línea. El otro plan se queda.</p>
+  </div>
+  <div class="foot"><input type="checkbox" id="p8"><label for="p8">Correcto</label></div>
+</article>
+
+<!-- ═══════════ PARTE 3 ═══════════ -->
+<section>
+  <h2><span class="parte">Tercera parte</span>Comprobar que quedó bien</h2>
+</section>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">9</span>
+    <div class="title"><h3>Ver el margen del proyecto</h3>
+      <div class="donde">Contabilidad → Configuración → Cuentas analíticas → abrir una → Margen bruto</div></div>
+    <span class="marca ok">5 min</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <p>Abre la cuenta analítica del proyecto que acabas de imputar y mira su detalle.</p>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>Los ingresos en positivo y los costes en negativo, y abajo el margen. Así:</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Fecha</th><th>Descripción</th><th class="num">Importe</th></tr></thead>
+        <tbody>
+          <tr><td>08-07-2026</td><td>Factura de venta al cliente</td><td class="num">1.712.747,06</td></tr>
+          <tr><td>27-07-2026</td><td>Factura del proveedor</td><td class="num">−1.487.298,16</td></tr>
+          <tr><td></td><td><b>Margen</b></td><td class="num"><b>225.448,89</b></td></tr>
+        </tbody>
+      </table></div>
+      <p>Si el coste no aparece, es que a la factura del proveedor le falta la cuenta analítica:
+         vuelve a la parte 1 con esa factura.</p>
+    </div>
+  </div>
+  <div class="foot"><input type="checkbox" id="p9"><label for="p9">Correcto</label></div>
+</article>
+
+<article class="paso">
+  <div class="head">
+    <span class="idx">10</span>
+    <div class="title"><h3>Facturas en borrador</h3>
+      <div class="donde">Cualquier factura sin contabilizar</div></div>
+    <span class="marca ok">3 min</span>
+  </div>
+  <div class="body">
+    <p class="rot">Qué hacer</p>
+    <p>Asigna analítica a una factura en borrador y luego mira la cuenta analítica del paso 9.</p>
+    <div class="ver">
+      <p class="rot">Qué deberías ver</p>
+      <p>La cuenta queda guardada en la línea, pero <b>el importe todavía no aparece</b> en el
+         detalle del proyecto. Aparece al contabilizar la factura. No es un fallo: en borrador el
+         importe aún no es un hecho contable.</p>
+    </div>
+  </div>
+  <div class="foot"><input type="checkbox" id="p10"><label for="p10">Correcto</label></div>
+</article>
+
+<section>
+  <h2>Si algo no cuadra</h2>
+
+  <div class="alto">
+    <h3>No me sale el desplegable para elegir la cuenta</h3>
+    <p>No pulsaste <b class="ui">Actualizar</b> en la cabecera de ese plan. Es el paso 5, y es el
+       tropiezo más común.</p>
+  </div>
+
+  <div class="alto">
+    <h3>Cambié muchas facturas y solo se aplicó a unas cuantas</h3>
+    <p>El lote no cabía en una página. Mira el contador de la esquina y reduce el filtro hasta que
+       los dos números coincidan. Lo que quedó fuera sigue sin asignar, así que hay que repasarlo.</p>
+  </div>
+
+  <div class="alto">
+    <h3>No encuentro la cuenta que busco en el desplegable</h3>
+    <p>Puede ser de otra compañía. Las cuentas analíticas se pueden crear atadas a una compañía
+       concreta, y entonces no salen al trabajar en otra. Si esa cuenta debe servir para todas,
+       hay que quitarle la compañía en su ficha.</p>
+  </div>
+
+  <div class="alto">
+    <h3>Cambié la analítica y las comisiones no cuadran</h3>
+    <p>Es esperado y conviene entenderlo. Cuando una comisión se calcula sobre el <b>margen del
+       proyecto</b>, imputar más gasto al proyecto baja la base sobre la que se calcula, y no solo
+       de la factura que tocaste: de todas las de ese proyecto.</p>
+    <p>Las comisiones <b>no se recalculan solas</b>. Si hace falta ponerlas al día, eso lo lanza
+       el equipo técnico con la acción de recálculo en lote, revisando antes qué importes se
+       mueven. Las comisiones ya liquidadas no se tocan.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Anotaciones</h2>
+  <div class="firma">
+    <div><span>Revisado por</span></div>
+    <div><span>Fecha</span></div>
+    <div><span>Pasos aprobados</span></div>
+    <div><span>Qué quedó pendiente</span></div>
+  </div>
+</section>
+
+<footer>
+  <p>La pantalla que se abre es la de apuntes contables de Odoo, con la columna analítica ya
+     visible y filtrada a las facturas que hayas marcado. Nada de esto cambia importes contables:
+     solo dice a qué proyecto y a qué departamento pertenece cada gasto o cada ingreso.</p>
+</footer>
+
+</div>
+
+<script>
+  (function () {
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('.foot input[type=checkbox]'));
+    var count = document.getElementById('count');
+    var bar = document.getElementById('bar');
+    var KEY = 'guia_analitica_masiva';
+    function render() {
+      var done = boxes.filter(function (b) { return b.checked; }).length;
+      count.textContent = done + ' / ' + boxes.length;
+      bar.style.width = (done / boxes.length * 100) + '%';
+    }
+    function save() {
+      var state = {};
+      boxes.forEach(function (b) { state[b.id] = b.checked; });
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    }
+    try {
+      var saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+      boxes.forEach(function (b) { if (saved[b.id]) b.checked = true; });
+    } catch (e) {}
+    boxes.forEach(function (b) { b.addEventListener('change', function () { save(); render(); }); });
+    document.getElementById('reset').addEventListener('click', function () {
+      boxes.forEach(function (b) { b.checked = false; }); save(); render();
+    });
+    render();
+  })();
+</script>

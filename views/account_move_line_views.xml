@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Vista derivada de la lista de apuntes del propio Odoo.
+         Se hereda en modo "primary", que produce una vista nueva a partir de la
+         del core en lugar de modificarla: así esta pantalla no afecta a nadie
+         más, y a la vez hereda cualquier mejora que Odoo haga en la original.
+         Lo único que cambia es que la columna de analítica y el producto se ven
+         de entrada, en vez de estar escondidas en el selector de columnas. -->
+    <record id="view_move_line_tree_analytic_assign" model="ir.ui.view">
+        <field name="name">account.move.line.list.asignar.analitica</field>
+        <field name="model">account.move.line</field>
+        <field name="inherit_id" ref="account.view_move_line_tree"/>
+        <field name="mode">primary</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <field name="analytic_distribution" position="attributes">
+                <attribute name="optional">show</attribute>
+            </field>
+            <field name="product_id" position="attributes">
+                <attribute name="optional">show</attribute>
+            </field>
+        </field>
+    </record>
+
+    <!-- La entrada del menú Acciones de la lista de facturas.
+         Lleva a la lista de arriba ya filtrada a las líneas de producto de las
+         facturas marcadas, de modo que la analista no tiene que reconstruir el
+         filtro a mano en otra pantalla.
+
+         El límite de 500 no es decorativo: la edición múltiple de Odoo solo
+         aplica a los registros de la página que se está viendo, y por defecto
+         son 80. Con 500 y una media de 1,6 líneas por factura, cada pasada
+         cubre unas 300 facturas. -->
+    <record id="action_assign_analytic_on_move_lines" model="ir.actions.act_window">
+        <field name="name">Asignar analítica a las líneas</field>
+        <field name="res_model">account.move.line</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_move_line_tree_analytic_assign"/>
+        <field name="domain">[('move_id', 'in', context.get('active_ids', [])), ('display_type', '=', 'product')]</field>
+        <field name="limit">500</field>
+        <field name="groups_id" eval="[(4, ref('account.group_account_invoice'))]"/>
+        <field name="binding_model_id" ref="account.model_account_move"/>
+        <field name="binding_view_types">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nada que imputar</p>
+            <p>Las facturas seleccionadas no tienen líneas de producto a las que
+               asignar cuenta analítica.</p>
+        </field>
+    </record>
+
+</odoo>
