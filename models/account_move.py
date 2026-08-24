@@ -288,6 +288,113 @@ class AccountMove(models.Model):
         }
 
     @api.model
+    def _cron_review_utility_bracket(self, pattern="utilidad"):
+        """Lista las comisiones cuyo tramo de utilidad ya no encaja con su base.
+
+        Los conceptos van por tramos —«Hardware Utilidad 20-50M», «50-100M»— y
+        el tramo lo elige a mano quien calcula la comisión, en la pestaña
+        Comisiones de la factura. Mientras la base era lo facturado, se elegía
+        mirando la facturación; ahora que la base es el margen, el tramo que
+        corresponde puede ser otro: un proyecto que factura 86 millones con 41
+        de utilidad deja de estar en «50-100M» y pasa a «20-50M».
+
+        Esto **no cambia nada**: solo mira e informa, porque elegir el tramo es
+        una decisión de negocio y depende de acuerdos que no están en el
+        sistema. Conviene lanzarla **después** de «calcular los conceptos de
+        Utilidad sobre el margen», que es cuando las bases ya son márgenes.
+
+        El tramo se lee del propio nombre del concepto: «20-50M» son veinte a
+        cincuenta millones, «100M+» de cien en adelante. Un concepto cuyo
+        nombre no lleve tramo se ignora, no se adivina.
+        """
+        import re
+
+        Parameter = self.env["commission.parameter"]
+        concepts = Parameter.search([("name", "ilike", pattern)])
+
+        tramos = {}
+        for concept in concepts:
+            rango = re.search(r"(\d+)\s*-\s*(\d+)\s*M", concept.name or "")
+            abierto = re.search(r"(\d+)\s*M\s*\+", concept.name or "")
+            if rango:
+                tramos[concept.id] = (
+                    float(rango.group(1)) * 1_000_000,
+                    float(rango.group(2)) * 1_000_000,
+                )
+            elif abierto:
+                tramos[concept.id] = (float(abierto.group(1)) * 1_000_000, float("inf"))
+        if not tramos:
+            _logger.warning(
+                "account_custom: ningún concepto de «%s» lleva un tramo en el "
+                "nombre. No hay nada que revisar.",
+                pattern,
+            )
+            return []
+
+        pendientes = self.env["product.commission.line"].search_count(
+            [
+                ("parameter_id", "in", list(tramos)),
+                ("application_method", "!=", "margin"),
+            ]
+        )
+        if pendientes:
+            _logger.warning(
+                "account_custom: %s regla(s) de tramo siguen calculando sobre "
+                "lo facturado. Lance antes «Comisiones: calcular los conceptos "
+                "de Utilidad sobre el margen» o esta revisión comparará el "
+                "tramo contra una base que no es el margen.",
+                pendientes,
+            )
+
+        Detail = self.env["invoice.commission.detail"]
+        detalles = Detail.search([("parameter_id", "in", list(tramos))])
+
+        # La base que decide el tramo es la del proyecto, no la de una línea
+        # suelta: se suman las del mismo concepto dentro de cada factura.
+        acumulado = {}
+        for det in detalles:
+            clave = (det.invoice_id, det.employee_id, det.parameter_id)
+            acumulado[clave] = acumulado.get(clave, 0.0) + det.base_amount
+
+        descuadres = []
+        for (move, employee, concept), base in acumulado.items():
+            desde, hasta = tramos[concept.id]
+            if desde <= base < hasta:
+                continue
+            corresponde = [
+                c.name
+                for c in concepts
+                if c.id in tramos and tramos[c.id][0] <= base < tramos[c.id][1]
+            ]
+            descuadres.append(
+                (
+                    move.name,
+                    employee.name,
+                    concept.name,
+                    base,
+                    corresponde[0] if corresponde else "ningún tramo configurado",
+                )
+            )
+
+        descuadres.sort(key=lambda d: -d[3])
+        _logger.info(
+            "account_custom: revisión de tramos — %s comisión(es) con tramo de "
+            "utilidad revisadas, %s con el tramo descuadrado.",
+            len(acumulado),
+            len(descuadres),
+        )
+        for name, employee, concept, base, corresponde in descuadres:
+            _logger.warning(
+                "account_custom: %s — %s tiene «%s» con base %.2f; le "
+                "correspondería «%s».",
+                name,
+                employee or "?",
+                concept,
+                base,
+                corresponde,
+            )
+        return descuadres
+
     def _cron_apply_margin_base(self, pattern="utilidad", recompute=True):
         """Pone en «Margen del Proyecto» las reglas cuyo concepto habla de utilidad.
 
