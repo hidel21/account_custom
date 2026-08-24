@@ -103,9 +103,13 @@
                  Liquidada, no «el cliente pagó». Además faltaban los cuatro
                  estados que se añadieron.
 
-                 Se rehacen los siete, en el orden del recorrido y con el mismo
-                 nombre que se ve en la columna Estado, para que la lista y los
-                 filtros se llamen igual. Al ir seguidos sin separador, Odoo los
+                 Se rehacen en el orden del recorrido y con el mismo nombre que
+                 se ve en la columna Estado, para que la lista y los filtros se
+                 llamen igual. Falta «Pagada» a propósito, por petición de
+                 contabilidad: el estado sigue existiendo en la columna y en
+                 Agrupar por, pero como filtro rápido se confundía con
+                 «Liquidada» y lo que de verdad se busca —cobrado al cliente y
+                 aún sin liquidar— ya lo da «Pendientes de liquidar». Al ir seguidos sin separador, Odoo los
                  combina con «o»: marcar Pagada y Liquidada trae las dos.
 
                  Primero se retiran los dos que se van a redefinir dentro del
@@ -119,8 +123,6 @@
                     domain="[('state', '=', 'draft')]" />
                 <filter name="filter_calculated" string="Por Liquidar"
                     domain="[('state', '=', 'calculated')]" />
-                <filter name="filter_client_paid" string="Pagada"
-                    domain="[('state', '=', 'client_paid')]" />
                 <filter name="filter_paid" string="Liquidada"
                     domain="[('state', '=', 'paid')]" />
                 <filter name="filter_closed" string="Cerrada"
