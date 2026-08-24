@@ -96,6 +96,41 @@
         <field name="inherit_id"
             ref="intelli_commision.view_invoice_commission_line_search_report" />
         <field name="arch" type="xml">
+
+            <!-- Los filtros rápidos del módulo base se quedaron con el
+                 vocabulario viejo de tres estados, y uno de ellos engaña de
+                 verdad: «Pagadas» filtra state='paid', que ahora se lee
+                 Liquidada, no «el cliente pagó». Además faltaban los cuatro
+                 estados que se añadieron.
+
+                 Se rehacen los siete, en el orden del recorrido y con el mismo
+                 nombre que se ve en la columna Estado, para que la lista y los
+                 filtros se llamen igual. Al ir seguidos sin separador, Odoo los
+                 combina con «o»: marcar Pagada y Liquidada trae las dos.
+
+                 Primero se retiran los dos que se van a redefinir dentro del
+                 bloque nuevo; las especificaciones de herencia se aplican en
+                 orden, así que cuando el bloque los vuelve a declarar el nombre
+                 ya está libre. -->
+            <xpath expr="//filter[@name='filter_paid']" position="replace" />
+            <xpath expr="//filter[@name='filter_draft']" position="replace" />
+            <xpath expr="//filter[@name='filter_calculated']" position="replace">
+                <filter name="filter_draft" string="Borrador"
+                    domain="[('state', '=', 'draft')]" />
+                <filter name="filter_calculated" string="Por Liquidar"
+                    domain="[('state', '=', 'calculated')]" />
+                <filter name="filter_client_paid" string="Pagada"
+                    domain="[('state', '=', 'client_paid')]" />
+                <filter name="filter_paid" string="Liquidada"
+                    domain="[('state', '=', 'paid')]" />
+                <filter name="filter_closed" string="Cerrada"
+                    domain="[('state', '=', 'closed')]" />
+                <filter name="filter_out_of_cycle" string="Fuera de Corte"
+                    domain="[('state', '=', 'out_of_cycle')]" />
+                <filter name="filter_overdue" string="En Mora"
+                    domain="[('state', '=', 'overdue')]" />
+            </xpath>
+
             <xpath expr="//group" position="inside">
                 <filter name="group_period" string="Periodo"
                     context="{'group_by': 'commission_period_name'}" />
