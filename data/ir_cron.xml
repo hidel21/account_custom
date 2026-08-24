@@ -20,6 +20,20 @@
         <field name="active" eval="False"/>
     </record>
 
+    <!-- Solo mira e informa. A propósito no pasa ninguna factura a borrador:
+         la cuenta analítica se puede escribir en una factura ya contabilizada,
+         así que devolverla a borrador rompería su conciliación y su numeración
+         electrónica a cambio de nada. -->
+    <record id="ir_cron_review_missing_analytic" model="ir.cron">
+        <field name="name">Comisiones: hardware sin cuenta analítica</field>
+        <field name="model_id" ref="model_account_move"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_review_missing_analytic()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">months</field>
+        <field name="active" eval="False"/>
+    </record>
+
     <!-- Se lanza DESPUÉS de la anterior. No cambia nada: solo avisa de qué
          comisiones quedaron con un tramo que ya no encaja con su margen, que
          es una decisión de negocio y no se puede automatizar. -->

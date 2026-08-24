@@ -288,6 +288,96 @@ class AccountMove(models.Model):
         }
 
     @api.model
+    def _cron_review_missing_analytic(self, pattern="utilidad"):
+        """Lista las facturas con hardware al que le falta la cuenta analítica.
+
+        Sin cuenta analítica no hay proyecto al que imputar los costes, así que
+        no hay nada que restar y el margen acaba siendo igual a lo facturado:
+        la comisión sale más alta de lo que toca y nadie lo nota, porque el
+        número que aparece es perfectamente plausible.
+
+        **No cambia nada y no pasa ninguna factura a borrador.** No hace falta:
+        la cuenta analítica se puede escribir en una factura ya contabilizada,
+        y Odoo genera solos sus apuntes analíticos. Devolver a borrador una
+        factura contabilizada rompería su conciliación con los pagos y su
+        numeración electrónica, que es un precio altísimo por un dato que se
+        puede corregir sin tocar nada de eso.
+
+        Marca aparte las que ya tienen comisiones calculadas: esas, además de
+        la analítica, hay que recalcularlas.
+        """
+        Parameter = self.env["commission.parameter"]
+        Rule = self.env["product.commission.line"]
+
+        concepts = Parameter.search([("name", "ilike", pattern)])
+        rules = Rule.search(
+            [
+                "|",
+                ("parameter_id", "in", concepts.ids),
+                ("application_method", "=", "margin"),
+            ]
+        )
+        templates = rules.product_tmpl_id
+        if not templates:
+            _logger.info(
+                "account_custom: ningún producto comisiona por utilidad ni por "
+                "margen. No hay nada que revisar."
+            )
+            return []
+
+        lines = self.env["account.move.line"].search(
+            [
+                ("display_type", "=", "product"),
+                ("product_id.product_tmpl_id", "in", templates.ids),
+                ("move_id.move_type", "=", "out_invoice"),
+                ("move_id.state", "=", "posted"),
+                ("analytic_distribution", "=", False),
+            ]
+        )
+        if not lines:
+            _logger.info(
+                "account_custom: todas las líneas de productos que comisionan "
+                "por margen tienen cuenta analítica. Nada que corregir."
+            )
+            return []
+
+        pendientes = []
+        for move in lines.mapped("move_id").sorted("invoice_date"):
+            suyas = lines.filtered(lambda l, m=move: l.move_id == m)
+            pendientes.append(
+                {
+                    "factura": move.name,
+                    "fecha": move.invoice_date,
+                    "cliente": move.partner_id.name,
+                    "lineas": len(suyas),
+                    "importe": sum(suyas.mapped("price_subtotal")),
+                    "con_comisiones": bool(move.commission_line_ids),
+                }
+            )
+
+        urgentes = [p for p in pendientes if p["con_comisiones"]]
+        _logger.info(
+            "account_custom: analítica pendiente — %s factura(s) con %s línea(s) "
+            "de productos que comisionan por margen y sin cuenta analítica. "
+            "De ellas, %s ya tienen comisiones calculadas y habrá que "
+            "recalcularlas después de corregir.",
+            len(pendientes),
+            len(lines),
+            len(urgentes),
+        )
+        for p in pendientes:
+            _logger.warning(
+                "account_custom: %s (%s, %s) — %s línea(s) sin analítica por "
+                "%.2f.%s",
+                p["factura"],
+                p["fecha"],
+                p["cliente"] or "?",
+                p["lineas"],
+                p["importe"],
+                " YA TIENE COMISIONES CALCULADAS." if p["con_comisiones"] else "",
+            )
+        return pendientes
+
     def _cron_review_utility_bracket(self, pattern="utilidad"):
         """Lista las comisiones cuyo tramo de utilidad ya no encaja con su base.
 
