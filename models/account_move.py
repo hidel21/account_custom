@@ -288,6 +288,144 @@ class AccountMove(models.Model):
         }
 
     @api.model
+    def _cron_apply_margin_base(self, pattern="utilidad", recompute=True):
+        """Pone en «Margen del Proyecto» las reglas cuyo concepto habla de utilidad.
+
+        Los conceptos ya se llamaban por la utilidad —«Hardware Utilidad
+        50-100M»— pero las reglas los aplicaban sobre lo facturado, así que la
+        comisión salía sobre los ingresos y no sobre la ganancia. Esto las
+        alinea con su propio nombre.
+
+        Se lanza **a mano** y no pasa nada por lanzarla dos veces: la segunda no
+        encuentra ninguna regla que cambiar y se limita a decirlo. Tampoco es un
+        candado: si mañana alguien decide que un producto vuelve a comisionar
+        sobre la facturación, lo cambia en la ficha y esta acción no lo va a
+        deshacer sola.
+
+        Después recalcula **solo** las facturas que venden esos productos, y
+        nunca una que tenga alguna comisión ya liquidada, porque cambiarle el
+        importe falsearía la nómina en la que se pagó. Cada importe que se mueve
+        queda en el log con su valor anterior. Con ``recompute=False`` cambia
+        las reglas y no toca ninguna factura.
+        """
+        Parameter = self.env["commission.parameter"]
+        Rule = self.env["product.commission.line"]
+
+        concepts = Parameter.search([("name", "ilike", pattern)])
+        if not concepts:
+            _logger.warning(
+                "account_custom: ningún concepto de comisión contiene «%s». "
+                "No se ha cambiado nada.",
+                pattern,
+            )
+            return {"rules": 0, "processed": 0, "changes": []}
+
+        rules = Rule.search(
+            [
+                ("parameter_id", "in", concepts.ids),
+                ("application_method", "!=", "margin"),
+            ]
+        )
+        if not rules:
+            _logger.info(
+                "account_custom: las %s regla(s) de los conceptos «%s» ya "
+                "calculan sobre el margen. No había nada que cambiar.",
+                Rule.search_count([("parameter_id", "in", concepts.ids)]),
+                pattern,
+            )
+            return {"rules": 0, "processed": 0, "changes": []}
+
+        templates = rules.product_tmpl_id
+        _logger.info(
+            "account_custom: %s regla(s) de %s producto(s) pasan a calcular "
+            "sobre el margen del proyecto. Conceptos: %s.",
+            len(rules),
+            len(templates),
+            ", ".join(sorted(concepts.mapped("name"))),
+        )
+        rules.write({"application_method": "margin"})
+
+        if not recompute:
+            return {"rules": len(rules), "processed": 0, "changes": []}
+
+        # Solo las facturas que venden esos productos: recalcular el resto
+        # movería importes por motivos que no tienen que ver con este cambio.
+        candidates = self.search(
+            [
+                ("state", "=", "posted"),
+                ("commission_state", "=", "calculated"),
+                ("invoice_line_ids.product_id.product_tmpl_id", "in", templates.ids),
+            ],
+            order="invoice_date asc, id asc",
+        )
+
+        skipped_paid = processed = failed = 0
+        changes = []
+        for move in candidates:
+            lines = move.commission_line_ids
+            if not lines:
+                continue
+            if any(line.state in ("paid", "closed") for line in lines):
+                skipped_paid += 1
+                continue
+
+            before = {line.id: line.commission_amount for line in lines}
+            try:
+                # Un savepoint por factura: si una falla, el lote continúa.
+                with self.env.cr.savepoint():
+                    move.compute_commision_invoice()
+            except Exception as err:  # noqa: BLE001 - se registra y se sigue
+                failed += 1
+                _logger.warning(
+                    "account_custom: no se pudo recalcular %s: %s", move.name, err
+                )
+                continue
+
+            processed += 1
+            for line in move.commission_line_ids:
+                previous = before.get(line.id)
+                if previous is None:
+                    continue
+                if (
+                    move.currency_id.compare_amounts(line.commission_amount, previous)
+                    != 0
+                ):
+                    changes.append(
+                        (
+                            move.name,
+                            line.employee_id.name,
+                            previous,
+                            line.commission_amount,
+                        )
+                    )
+
+        _logger.info(
+            "account_custom: base por margen — %s regla(s) cambiadas, "
+            "%s factura(s) recalculadas, %s omitidas por tener comisiones "
+            "liquidadas, %s con error, %s importes modificados.",
+            len(rules),
+            processed,
+            skipped_paid,
+            failed,
+            len(changes),
+        )
+        for name, employee, previous, current in changes:
+            _logger.warning(
+                "account_custom: %s — %s: %s → %s",
+                name,
+                employee or "?",
+                previous,
+                current,
+            )
+
+        return {
+            "rules": len(rules),
+            "processed": processed,
+            "skipped_paid": skipped_paid,
+            "failed": failed,
+            "changes": changes,
+        }
+
     def _cron_recompute_commissions(self, limit=None, only_missing_detail=True):
         """Recalcula comisiones en lote. Pensada para lanzarse a mano.
 

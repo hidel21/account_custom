@@ -6,6 +6,20 @@
          Ajustes → Técnico → Automatización → Acciones planificadas, con el
          botón «Ejecutar manualmente». El resultado se consulta en el log. -->
 
+    <!-- Esta es de una sola vez: alinea las reglas de comisión con el nombre
+         de su propio concepto. Lanzarla dos veces no hace daño —la segunda no
+         encuentra nada que cambiar— y no es un candado: quien quiera devolver
+         un producto a «Base» lo hace en su ficha y esta acción no lo deshace. -->
+    <record id="ir_cron_apply_margin_base" model="ir.cron">
+        <field name="name">Comisiones: calcular los conceptos de Utilidad sobre el margen</field>
+        <field name="model_id" ref="model_account_move"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_apply_margin_base()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">months</field>
+        <field name="active" eval="False"/>
+    </record>
+
     <record id="ir_cron_recompute_commissions" model="ir.cron">
         <field name="name">Comisiones: recalcular en lote</field>
         <field name="model_id" ref="model_account_move"/>
