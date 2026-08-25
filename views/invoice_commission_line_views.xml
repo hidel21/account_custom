@@ -81,6 +81,10 @@
                 <field name="commission_base" optional="show" sum="Total Base" />
                 <field name="effective_percentage" optional="show" />
                 <field name="percentage_summary" optional="show" />
+                <!-- Oculta por defecto: la lista ya va cargada y el aviso es
+                     texto largo. Se enciende desde el selector de columnas
+                     cuando hay que averiguar por qué una comisión no cuadra. -->
+                <field name="param_alert" optional="hide" />
             </field>
             <field name="invoice_id" position="after">
                 <field name="commission_period_name" optional="show" />

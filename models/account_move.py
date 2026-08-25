@@ -320,14 +320,8 @@ class AccountMove(models.Model):
         Parameter = self.env["commission.parameter"]
         Rule = self.env["product.commission.line"]
 
-        concepts = Parameter.search([("name", "ilike", pattern)])
-        rules = Rule.search(
-            [
-                "|",
-                ("parameter_id", "in", concepts.ids),
-                ("application_method", "=", "margin"),
-            ]
-        )
+        concepts = Parameter._margin_concepts(pattern)
+        rules = Rule.search([("parameter_id", "in", concepts.ids)])
         templates = rules.product_tmpl_id
         if not templates:
             _logger.info(
@@ -450,14 +444,8 @@ class AccountMove(models.Model):
         Parameter = self.env["commission.parameter"]
         Rule = self.env["product.commission.line"]
 
-        concepts = Parameter.search([("name", "ilike", pattern)])
-        rules = Rule.search(
-            [
-                "|",
-                ("parameter_id", "in", concepts.ids),
-                ("application_method", "=", "margin"),
-            ]
-        )
+        concepts = Parameter._margin_concepts(pattern)
+        rules = Rule.search([("parameter_id", "in", concepts.ids)])
         templates = rules.product_tmpl_id
         if not templates:
             _logger.info(
@@ -538,22 +526,10 @@ class AccountMove(models.Model):
         cincuenta millones, «100M+» de cien en adelante. Un concepto cuyo
         nombre no lleve tramo se ignora, no se adivina.
         """
-        import re
-
         Parameter = self.env["commission.parameter"]
-        concepts = Parameter.search([("name", "ilike", pattern)])
+        concepts = Parameter._margin_concepts(pattern)
 
-        tramos = {}
-        for concept in concepts:
-            rango = re.search(r"(\d+)\s*-\s*(\d+)\s*M", concept.name or "")
-            abierto = re.search(r"(\d+)\s*M\s*\+", concept.name or "")
-            if rango:
-                tramos[concept.id] = (
-                    float(rango.group(1)) * 1_000_000,
-                    float(rango.group(2)) * 1_000_000,
-                )
-            elif abierto:
-                tramos[concept.id] = (float(abierto.group(1)) * 1_000_000, float("inf"))
+        tramos = {c.id: c._utility_range() for c in concepts if c._utility_range()}
         if not tramos:
             _logger.warning(
                 "account_custom: ningún concepto de «%s» lleva un tramo en el "
@@ -592,11 +568,8 @@ class AccountMove(models.Model):
             desde, hasta = tramos[concept.id]
             if desde <= base < hasta:
                 continue
-            corresponde = [
-                c.name
-                for c in concepts
-                if c.id in tramos and tramos[c.id][0] <= base < tramos[c.id][1]
-            ]
+            encaja = Parameter._range_for_amount(base, concepts)
+            corresponde = [encaja.name] if encaja else []
             descuadres.append(
                 (
                     move.name,
@@ -649,7 +622,7 @@ class AccountMove(models.Model):
         Parameter = self.env["commission.parameter"]
         Rule = self.env["product.commission.line"]
 
-        concepts = Parameter.search([("name", "ilike", pattern)])
+        concepts = Parameter._margin_concepts(pattern)
         if not concepts:
             _logger.warning(
                 "account_custom: ningún concepto de comisión contiene «%s». "
