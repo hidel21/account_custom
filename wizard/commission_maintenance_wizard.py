@@ -63,7 +63,7 @@ class CommissionMaintenanceWizard(models.TransientModel):
                 "bueno. Las facturas no se tocan: siguen contabilizadas y "
                 "conciliadas.\n\nLanzarla otra vez después de poner la cuenta "
                 "analítica recalcula las que ya estén corregidas y las devuelve "
-                "a Por Liquidar. Nunca toca una comisión liquidada o cerrada.",
+                "a su estado normal. Nunca toca una comisión liquidada o cerrada.",
             },
             {
                 "key": "margin_base",

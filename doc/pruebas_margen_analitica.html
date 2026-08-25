@@ -142,8 +142,8 @@
     <p class="lead">Trece comprobaciones en orden. Cada una dice qué hacer, qué debe salir, y qué significa si no sale.</p>
     <div class="meta">
       <span>Rama staging</span>
-      <span>account_custom 18.0.1.18.0</span>
-      <span>custom_payroll 18.0.1.5.0</span>
+      <span>account_custom 18.0.1.19.0</span>
+      <span>custom_payroll 18.0.1.6.0</span>
     </div>
   </header>
 
@@ -219,7 +219,7 @@ sudo service odoo18 start</pre>
           <div class="step"><span class="step-label">Haz esto</span>
             <p>Busca en la lista anterior una factura que mezcle conceptos —hardware junto a licenciamiento o instalación—. Ejecuta <strong>2 · Pasar esas comisiones a Borrador</strong>. Abre después esa factura.</p></div>
           <div class="step expect"><span class="step-label">Debes ver</span>
-            <p>En la pestaña Comisiones, <strong>solo la línea del concepto de hardware</strong> en Borrador. Las de licenciamiento, instalación y soporte siguen en <strong>Por Liquidar</strong>: esos conceptos no dependen del proyecto y su importe es correcto.</p>
+            <p>En la pestaña Comisiones, <strong>solo la línea del concepto de hardware</strong> en Borrador. Las de licenciamiento, instalación y soporte siguen <strong>sin tocarse</strong>: esos conceptos no dependen del proyecto y su importe es correcto.</p>
             <p>Y arriba, la factura sigue en <strong>Publicado</strong>, con su CUFE y su conciliación intactos. El resultado del asistente termina diciendo «Ninguna factura ha cambiado de estado».</p></div>
           <div class="step fail"><span class="step-label">Si la factura cambió de estado</span>
             <p>Para y avísame. No debe pasar: la acción no toca facturas. Igual si se movió la comisión de un concepto que no es hardware.</p></div>
@@ -259,7 +259,7 @@ sudo service odoo18 start</pre>
           <div class="step"><span class="step-label">Haz esto</span>
             <p>Vuelve a ejecutar <strong>2 · Pasar esas comisiones a Borrador</strong>.</p></div>
           <div class="step expect"><span class="step-label">Debes ver</span>
-            <p>Que informa de «<span class="num">1</span> factura(s) que ya la tienen puesta se han recalculado», con el importe antes y después. Esa comisión vuelve a <strong>Por Liquidar</strong>.</p></div>
+            <p>Que informa de «<span class="num">1</span> factura(s) que ya la tienen puesta se han recalculado», con el importe antes y después. Esa comisión sale de Borrador y vuelve a su estado normal.</p></div>
           <div class="step fail"><span class="step-label">Si no la recalcula</span>
             <p>Comprueba que <em>todas</em> las líneas de producto de esa factura tengan analítica, no solo la de hardware.</p></div>
         </div>

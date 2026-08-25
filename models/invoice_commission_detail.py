@@ -146,12 +146,10 @@ class InvoiceCommissionDetail(models.Model):
         store=True,
         aggregator=None)
 
+    # Sin lista de valores propia: al ser related, Odoo toma la del campo de
+    # origen. Repetirla aquí no servía de nada —el propio log avisaba de que la
+    # ignoraba— y se quedaba desfasada cada vez que cambiaban los estados.
     state = fields.Selection(
-        selection=[
-            ('draft', 'Borrador'),
-            ('calculated', 'Calculada'),
-            ('paid', 'Pagada'),
-        ],
         string='Estado',
         related='commission_line_id.state',
         store=True,

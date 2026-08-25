@@ -121,7 +121,7 @@
             <xpath expr="//filter[@name='filter_calculated']" position="replace">
                 <filter name="filter_draft" string="Borrador"
                     domain="[('state', '=', 'draft')]" />
-                <filter name="filter_calculated" string="Por Liquidar"
+                <filter name="filter_calculated" string="Por Cobrar"
                     domain="[('state', '=', 'calculated')]" />
                 <filter name="filter_paid" string="Liquidada"
                     domain="[('state', '=', 'paid')]" />

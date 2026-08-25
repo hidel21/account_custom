@@ -60,9 +60,9 @@
                                 <field name="invoice_id" />
                                 <field name="product_id" />
                                 <field name="concept" />
-                                <filter name="filter_calculated" string="Calculadas"
+                                <filter name="filter_calculated" string="Por Cobrar"
                                         domain="[('state', '=', 'calculated')]" />
-                                <filter name="filter_paid" string="Pagadas"
+                                <filter name="filter_paid" string="Liquidadas"
                                         domain="[('state', '=', 'paid')]" />
                                 <separator />
                                 <filter name="filter_payment_date" string="Fecha de Pago"

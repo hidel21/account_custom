@@ -20,12 +20,12 @@ class AccountMove(models.Model):
     _inherit = "account.move"
 
     # Se renombra para que la barra de estado de la factura hable igual que
-    # la columna de sus líneas: dejar "Calculada" arriba y "Por Liquidar"
+    # la columna de sus líneas: dejar "Calculada" arriba y "Por Cobrar"
     # abajo se lee como si fueran cosas distintas.
     commission_state = fields.Selection(
         selection=[
             ("draft", "Borrador"),
-            ("calculated", "Por Liquidar"),
+            ("calculated", "Por Cobrar"),
             ("paid", "Liquidada"),
         ],
         string="Estado Comisión",
@@ -293,7 +293,7 @@ class AccountMove(models.Model):
 
         Una comisión de hardware calculada sobre una línea sin cuenta analítica
         no está mal por poco: está calculada sobre la venta entera, como si el
-        proyecto no hubiera costado nada. Dejarla en Por Liquidar es lo
+        proyecto no hubiera costado nada. Dejarla como cobrable es lo
         peligroso, porque nada la distingue de una correcta y acaba liquidándose.
 
         **Solo se mueve la comisión de quien cobra por un concepto de margen.**
@@ -312,7 +312,7 @@ class AccountMove(models.Model):
         * factura **sin** analítica y comisión calculada → la comisión pasa a
           **Borrador**;
         * factura **con** la analítica ya puesta y comisión en Borrador → se
-          **recalcula** y vuelve a Por Liquidar, ya con la base correcta.
+          **recalcula** y vuelve a su estado normal, ya con la base correcta.
 
         Nunca toca una comisión liquidada ni cerrada: ese dinero ya salió y
         rehacer el cálculo solo serviría para descuadrar la nómina donde se pagó.
