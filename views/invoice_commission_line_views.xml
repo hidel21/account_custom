@@ -76,6 +76,18 @@
                  columna Factura, así que se retira de la lista. -->
             <field name="invoice_number" position="replace" />
 
+            <!-- El módulo base solo coloreaba tres estados, así que Pagada,
+                 Cerrada, Fuera de Corte y En Mora salían sin distinguir. Y el
+                 azul estaba en lo que espera al cliente en vez de en lo que ya
+                 se puede liquidar. -->
+            <xpath expr="//list" position="attributes">
+                <attribute name="decoration-muted">state in ('draft', 'calculated', 'closed')</attribute>
+                <attribute name="decoration-info">state == 'client_paid'</attribute>
+                <attribute name="decoration-success">state == 'paid'</attribute>
+                <attribute name="decoration-warning">state == 'out_of_cycle'</attribute>
+                <attribute name="decoration-danger">state == 'overdue'</attribute>
+            </xpath>
+
             <field name="commission_amount" position="before">
                 <field name="concept_summary" optional="show" />
                 <field name="commission_base" optional="show" sum="Total Base" />

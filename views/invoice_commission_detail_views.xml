@@ -9,8 +9,10 @@
                 <field name="arch" type="xml">
                         <list string="Desglose de Comisiones" create="false" delete="false"
                                 decoration-success="state == 'paid'"
-                                decoration-info="state == 'calculated'"
-                                decoration-muted="state == 'draft'">
+                                decoration-info="state == 'client_paid'"
+                                decoration-warning="state == 'out_of_cycle'"
+                                decoration-danger="state == 'overdue'"
+                                decoration-muted="state in ('draft', 'calculated', 'closed')">
                                 <field name="invoice_id" optional="show" />
                                 <field name="partner_id" optional="show" />
                                 <field name="employee_id" optional="show" />
@@ -29,8 +31,10 @@
                                 <field name="commission_sequence" optional="hide" />
                                 <field name="state" optional="show" widget="badge"
                                         decoration-success="state == 'paid'"
-                                        decoration-info="state == 'calculated'"
-                                        decoration-warning="state == 'draft'" />
+                                        decoration-info="state == 'client_paid'"
+                                        decoration-warning="state == 'out_of_cycle'"
+                                        decoration-danger="state == 'overdue'"
+                                        decoration-muted="state in ('draft', 'calculated', 'closed')" />
                                 <field name="currency_id" column_invisible="True" />
                                 <field name="company_id" column_invisible="True" />
                         </list>
