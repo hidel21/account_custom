@@ -20,6 +20,19 @@
         <field name="active" eval="False"/>
     </record>
 
+    <!-- Toca las COMISIONES, nunca las facturas: la factura sigue
+         contabilizada y conciliada, y lo que vuelve a Borrador es el cálculo.
+         Sirve en los dos sentidos, antes y después de poner la analítica. -->
+    <record id="ir_cron_draft_commissions_missing_analytic" model="ir.cron">
+        <field name="name">Comisiones: a Borrador las que esperan cuenta analítica</field>
+        <field name="model_id" ref="model_account_move"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_draft_commissions_missing_analytic()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">months</field>
+        <field name="active" eval="False"/>
+    </record>
+
     <!-- Solo mira e informa. A propósito no pasa ninguna factura a borrador:
          la cuenta analítica se puede escribir en una factura ya contabilizada,
          así que devolverla a borrador rompería su conciliación y su numeración

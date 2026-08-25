@@ -288,6 +288,129 @@ class AccountMove(models.Model):
         }
 
     @api.model
+    def _cron_draft_commissions_missing_analytic(self, pattern="utilidad"):
+        """Devuelve a Borrador las comisiones que todavía no se pueden calcular.
+
+        Una comisión de hardware calculada sobre una línea sin cuenta analítica
+        no está mal por poco: está calculada sobre la venta entera, como si el
+        proyecto no hubiera costado nada. Dejarla en Por Liquidar es lo
+        peligroso, porque nada la distingue de una correcta y acaba liquidándose.
+
+        **Las facturas no se tocan.** Siguen contabilizadas, conciliadas y con su
+        numeración electrónica intacta; lo único que vuelve a Borrador es la
+        comisión, que es un cálculo interno y se rehace pulsando Compute.
+
+        La acción funciona en los dos sentidos, así que se lanza antes y después
+        de corregir la analítica:
+
+        * factura **sin** analítica y comisión calculada → la comisión pasa a
+          **Borrador**;
+        * factura **con** la analítica ya puesta y comisión en Borrador → se
+          **recalcula** y vuelve a Por Liquidar, ya con la base correcta.
+
+        Nunca toca una comisión liquidada ni cerrada: ese dinero ya salió y
+        rehacer el cálculo solo serviría para descuadrar la nómina donde se pagó.
+        """
+        Parameter = self.env["commission.parameter"]
+        Rule = self.env["product.commission.line"]
+
+        concepts = Parameter.search([("name", "ilike", pattern)])
+        rules = Rule.search(
+            [
+                "|",
+                ("parameter_id", "in", concepts.ids),
+                ("application_method", "=", "margin"),
+            ]
+        )
+        templates = rules.product_tmpl_id
+        if not templates:
+            _logger.info(
+                "account_custom: ningún producto comisiona por utilidad ni por "
+                "margen. No hay nada que hacer."
+            )
+            return {"drafted": 0, "recomputed": 0}
+
+        MoveLine = self.env["account.move.line"]
+        vendidas = MoveLine.search(
+            [
+                ("display_type", "=", "product"),
+                ("product_id.product_tmpl_id", "in", templates.ids),
+                ("move_id.move_type", "=", "out_invoice"),
+                ("move_id.state", "=", "posted"),
+            ]
+        )
+        sin_analitica = vendidas.filtered(lambda l: not l.analytic_distribution)
+        con_problema = sin_analitica.mapped("move_id")
+        resueltas = vendidas.mapped("move_id") - con_problema
+
+        # --- Ida: las que no se pueden calcular todavía ---
+        drafted = []
+        for move in con_problema:
+            lineas = move.commission_line_ids.filtered(
+                lambda l: l.state in ("calculated", "client_paid")
+            )
+            if not lineas:
+                continue
+            drafted.append((move.name, len(lineas), sum(lineas.mapped("commission_amount"))))
+            lineas.write({"state": "draft"})
+
+        # --- Vuelta: las que ya tienen la analítica y esperan recálculo ---
+        recomputed, failed = [], 0
+        for move in resueltas:
+            lineas = move.commission_line_ids.filtered(lambda l: l.state == "draft")
+            if not lineas:
+                continue
+            antes = sum(lineas.mapped("commission_amount"))
+            try:
+                with self.env.cr.savepoint():
+                    move.compute_commision_invoice()
+            except Exception as err:  # noqa: BLE001 - se registra y se sigue
+                failed += 1
+                _logger.warning(
+                    "account_custom: %s tiene la analítica puesta pero no se "
+                    "pudo recalcular: %s",
+                    move.name,
+                    err,
+                )
+                continue
+            recomputed.append(
+                (move.name, antes, sum(move.commission_line_ids.mapped("commission_amount")))
+            )
+
+        _logger.info(
+            "account_custom: comisiones a borrador — %s factura(s) con hardware "
+            "sin analítica dejan su comisión en Borrador; %s factura(s) ya "
+            "corregidas se han recalculado; %s no se pudieron recalcular. Las "
+            "facturas no se han tocado.",
+            len(drafted),
+            len(recomputed),
+            failed,
+        )
+        for name, cuantas, importe in drafted:
+            _logger.warning(
+                "account_custom: %s — %s comisión(es) a Borrador (%.2f sin "
+                "validar hasta que se ponga la cuenta analítica).",
+                name,
+                cuantas,
+                importe,
+            )
+        for name, antes, despues in recomputed:
+            _logger.warning(
+                "account_custom: %s — recalculada tras poner la analítica: "
+                "%.2f → %.2f",
+                name,
+                antes,
+                despues,
+            )
+
+        return {
+            "drafted": len(drafted),
+            "recomputed": len(recomputed),
+            "failed": failed,
+            "detalle_borrador": drafted,
+            "detalle_recalculo": recomputed,
+        }
+
     def _cron_review_missing_analytic(self, pattern="utilidad"):
         """Lista las facturas con hardware al que le falta la cuenta analítica.
 
