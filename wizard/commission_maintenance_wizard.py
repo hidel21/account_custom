@@ -1,0 +1,326 @@
+import logging
+
+from odoo import api, fields, models
+
+_logger = logging.getLogger(__name__)
+
+
+class CommissionMaintenanceWizard(models.TransientModel):
+    """Las operaciones de mantenimiento de comisiones, en un sitio y en orden.
+
+    Estas operaciones ya existían como acciones planificadas desactivadas, y ahí
+    siguen. El problema no era lanzarlas: era que el resultado solo quedaba en el
+    log del servidor, al que las analistas no tienen acceso. Aquí eligen la
+    operación, leen antes lo que hace y ven después lo que pasó en la misma
+    pantalla.
+
+    La lista de operaciones se arma en ``_maintenance_tasks``, y cada una se
+    ejecuta en su método ``_run_<clave>``. Un módulo que dependa de este puede
+    añadir las suyas extendiendo ese método, sin tocar nada de aquí.
+    """
+
+    _name = "commission.maintenance.wizard"
+    _description = "Mantenimiento de Comisiones"
+
+    task = fields.Selection(
+        selection="_selection_task",
+        string="Operación",
+        required=True,
+        help="Qué se va a hacer. Debajo se explica antes de ejecutarlo.",
+    )
+
+    explanation = fields.Text(
+        string="Qué hace",
+        compute="_compute_explanation",
+    )
+
+    result = fields.Text(string="Resultado", readonly=True)
+
+    executed = fields.Boolean(readonly=True)
+
+    # ------------------------------------------------------------------
+    # Catálogo de operaciones
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _maintenance_tasks(self):
+        """Operaciones disponibles, en el orden en que suelen hacer falta."""
+        return [
+            {
+                "key": "analytic_review",
+                "name": "1 · Listar el hardware sin cuenta analítica",
+                "help": "Solo mira e informa. Busca las facturas contabilizadas "
+                "que venden productos que comisionan sobre el margen y no "
+                "llevan la cuenta analítica del proyecto. Sin ella no hay "
+                "costes que restar y la comisión sale más alta de lo que toca. "
+                "No cambia nada.",
+            },
+            {
+                "key": "analytic_draft",
+                "name": "2 · Pasar esas comisiones a Borrador",
+                "help": "Devuelve a Borrador las comisiones de esas facturas, "
+                "para que no se liquiden con un importe que todavía no es "
+                "bueno. Las facturas no se tocan: siguen contabilizadas y "
+                "conciliadas.\n\nLanzarla otra vez después de poner la cuenta "
+                "analítica recalcula las que ya estén corregidas y las devuelve "
+                "a Por Liquidar. Nunca toca una comisión liquidada o cerrada.",
+            },
+            {
+                "key": "margin_base",
+                "name": "3 · Calcular los conceptos de Utilidad sobre el margen",
+                "help": "Los conceptos que se llaman por la utilidad pasan a "
+                "calcularse sobre el margen del proyecto —lo facturado menos lo "
+                "que costó— en lugar de sobre la venta entera. Después "
+                "recalcula solo las facturas que venden esos productos.\n\n"
+                "Lanzarla dos veces no hace daño: la segunda no encuentra nada "
+                "que cambiar.",
+            },
+            {
+                "key": "bracket_review",
+                "name": "4 · Revisar el tramo de utilidad elegido",
+                "help": "Solo mira e informa. Al pasar la base a margen, el "
+                "tramo elegido en la factura puede dejar de encajar: un "
+                "proyecto que factura 86 millones con 41 de utilidad ya no está "
+                "en «50-100M». Deja la lista de las que hay que repasar a mano.",
+            },
+            {
+                "key": "recompute",
+                "name": "Recalcular las comisiones en lote",
+                "help": "Vuelve a calcular las comisiones de las facturas "
+                "contabilizadas. Por defecto solo las que no tienen desglose.\n\n"
+                "Ojo: recalcular aplica las tarifas de hoy, así que un importe "
+                "antiguo puede moverse. Nunca toca las ya liquidadas.",
+            },
+            {
+                "key": "periods",
+                "name": "Renumerar el periodo de los clientes",
+                "help": "Vuelve a numerar la secuencia de facturas de cada "
+                "cliente. Hace falta cuando se anula o se rectifica una factura "
+                "antigua y la cuenta se descoloca.",
+            },
+            {
+                "key": "collection",
+                "name": "Actualizar las fechas de cobro",
+                "help": "Repasa los pagos registrados y pone al día la fecha en "
+                "que el cliente pagó cada factura, que es la que decide cuándo "
+                "una comisión se puede llevar a nómina.",
+            },
+        ]
+
+    @api.model
+    def _selection_task(self):
+        return [(t["key"], t["name"]) for t in self._maintenance_tasks()]
+
+    @api.depends("task")
+    def _compute_explanation(self):
+        ayudas = {t["key"]: t["help"] for t in self._maintenance_tasks()}
+        for wizard in self:
+            wizard.explanation = ayudas.get(wizard.task, "")
+
+    # ------------------------------------------------------------------
+    # Ejecución
+    # ------------------------------------------------------------------
+
+    def action_run(self):
+        self.ensure_one()
+        _logger.info(
+            "account_custom: mantenimiento «%s» lanzado por %s.",
+            self.task,
+            self.env.user.login,
+        )
+        self.write(
+            {
+                "result": getattr(self, "_run_%s" % self.task)(),
+                "executed": True,
+            }
+        )
+        # Se devuelve el mismo asistente para que el resultado se lea en
+        # pantalla, en vez de quedar solo en el log del servidor.
+        return {
+            "type": "ir.actions.act_window",
+            "res_model": self._name,
+            "res_id": self.id,
+            "view_mode": "form",
+            "target": "new",
+        }
+
+    def action_back(self):
+        """Volver a elegir, conservando el asistente abierto."""
+        self.ensure_one()
+        self.write({"result": False, "executed": False, "task": False})
+        return {
+            "type": "ir.actions.act_window",
+            "res_model": self._name,
+            "res_id": self.id,
+            "view_mode": "form",
+            "target": "new",
+        }
+
+    # ------------------------------------------------------------------
+    # Una por operación
+    # ------------------------------------------------------------------
+
+    def _run_analytic_review(self):
+        pendientes = self.env["account.move"]._cron_review_missing_analytic()
+        if not pendientes:
+            return (
+                "Todo en orden: no hay ninguna factura de hardware sin cuenta "
+                "analítica."
+            )
+        urgentes = [p for p in pendientes if p["con_comisiones"]]
+        lineas = [
+            "%s factura(s) venden productos que comisionan sobre el margen y no "
+            "llevan cuenta analítica." % len(pendientes),
+            "De ellas, %s ya tienen comisiones calculadas: esas son las "
+            "urgentes." % len(urgentes),
+            "",
+            "Las de mayor importe:",
+        ]
+        for p in sorted(pendientes, key=lambda x: -x["importe"])[:15]:
+            lineas.append(
+                "   %-16s %-28s %14s %s"
+                % (
+                    p["factura"] or "?",
+                    (p["cliente"] or "?")[:28],
+                    "{:,.2f}".format(p["importe"]),
+                    "← ya tiene comisiones" if p["con_comisiones"] else "",
+                )
+            )
+        if len(pendientes) > 15:
+            lineas.append("   ... y %s más." % (len(pendientes) - 15))
+        lineas += [
+            "",
+            "Se corrigen sin pasar las facturas a borrador: en Contabilidad → "
+            "Apuntes contables se pueden seleccionar varias líneas y asignarles "
+            "el proyecto de una vez.",
+        ]
+        return "\n".join(lineas)
+
+    def _run_analytic_draft(self):
+        res = self.env["account.move"]._cron_draft_commissions_missing_analytic()
+        lineas = [
+            "%s factura(s) dejan su comisión en Borrador por falta de cuenta "
+            "analítica." % res["drafted"],
+            "%s factura(s) que ya la tienen puesta se han recalculado."
+            % res["recomputed"],
+        ]
+        if res.get("failed"):
+            lineas.append(
+                "%s no se pudieron recalcular; suele ser que les falta "
+                "seleccionar los conceptos de comisión." % res["failed"]
+            )
+        if res.get("detalle_borrador"):
+            lineas += ["", "Pasan a Borrador:"]
+            for name, cuantas, importe in res["detalle_borrador"][:15]:
+                lineas.append(
+                    "   %-16s %s comisión(es)  %14s sin validar"
+                    % (name, cuantas, "{:,.2f}".format(importe))
+                )
+        if res.get("detalle_recalculo"):
+            lineas += ["", "Recalculadas tras poner la analítica:"]
+            for name, antes, despues in res["detalle_recalculo"][:15]:
+                lineas.append(
+                    "   %-16s %14s → %14s"
+                    % (name, "{:,.2f}".format(antes), "{:,.2f}".format(despues))
+                )
+        lineas += ["", "Ninguna factura ha cambiado de estado."]
+        return "\n".join(lineas)
+
+    def _run_margin_base(self):
+        res = self.env["account.move"]._cron_apply_margin_base()
+        if not res["rules"]:
+            return (
+                "No había nada que cambiar: los conceptos de utilidad ya "
+                "calculan sobre el margen del proyecto."
+            )
+        lineas = [
+            "%s regla(s) de producto pasan a calcular sobre el margen."
+            % res["rules"],
+            "%s factura(s) recalculadas, %s omitidas por tener comisiones ya "
+            "liquidadas." % (res["processed"], res.get("skipped_paid", 0)),
+        ]
+        if res.get("changes"):
+            lineas += ["", "Importes que cambian:"]
+            for name, employee, antes, despues in res["changes"][:20]:
+                lineas.append(
+                    "   %-16s %-26s %14s → %14s"
+                    % (
+                        name or "?",
+                        (employee or "?")[:26],
+                        "{:,.2f}".format(antes),
+                        "{:,.2f}".format(despues),
+                    )
+                )
+        else:
+            lineas.append("Ningún importe se ha movido.")
+        lineas += [
+            "",
+            "Conviene lanzar ahora «Revisar el tramo de utilidad elegido».",
+        ]
+        return "\n".join(lineas)
+
+    def _run_bracket_review(self):
+        descuadres = self.env["account.move"]._cron_review_utility_bracket()
+        if not descuadres:
+            return (
+                "Todos los tramos elegidos encajan con la utilidad de su "
+                "proyecto. No hay nada que corregir."
+            )
+        lineas = [
+            "%s comisión(es) tienen elegido un tramo que ya no corresponde a su "
+            "utilidad." % len(descuadres),
+            "",
+            "El tramo se cambia a mano en la pestaña Comisiones de la factura, "
+            "y después hay que pulsar Compute:",
+            "",
+        ]
+        for name, employee, concept, base, corresponde in descuadres[:20]:
+            lineas.append(
+                "   %-16s %-24s tiene «%s» con %s → le corresponde «%s»"
+                % (
+                    name or "?",
+                    (employee or "?")[:24],
+                    concept,
+                    "{:,.2f}".format(base),
+                    corresponde,
+                )
+            )
+        return "\n".join(lineas)
+
+    def _run_recompute(self):
+        res = self.env["account.move"]._cron_recompute_commissions()
+        lineas = [
+            "%s factura(s) recalculadas." % res["processed"],
+            "%s omitidas por tener comisiones ya liquidadas."
+            % res["skipped_paid"],
+            "%s con error." % res["failed"],
+            "%s importe(s) han cambiado." % len(res["changes"]),
+        ]
+        if res["changes"]:
+            lineas += ["", "Los cambios:"]
+            for name, employee, antes, despues in res["changes"][:20]:
+                lineas.append(
+                    "   %-16s %-26s %14s → %14s"
+                    % (
+                        name or "?",
+                        (employee or "?")[:26],
+                        "{:,.2f}".format(antes),
+                        "{:,.2f}".format(despues),
+                    )
+                )
+        return "\n".join(lineas)
+
+    def _run_periods(self):
+        self.env["account.move"]._cron_recompute_commission_periods()
+        return (
+            "Periodos y secuencias renumerados. Se ven en las columnas Periodo "
+            "y Secuencia del Reporte de Comisiones."
+        )
+
+    def _run_collection(self):
+        self.env["account.move"]._cron_sync_commission_collection()
+        return (
+            "Fechas de cobro puestas al día a partir de los pagos registrados. "
+            "Las comisiones cuyo cliente ya pagó quedan listas para llevar a "
+            "nómina."
+        )

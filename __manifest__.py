@@ -30,7 +30,7 @@ Aquí se añade:
     "author": "Hidelberg Martinez",
     "website": "https://intelli-next.com",
     "category": "Accounting/Accounting",
-    "version": "18.0.1.16.0",
+    "version": "18.0.1.17.0",
     "license": "LGPL-3",
     "depends": [
         "account",
@@ -39,6 +39,7 @@ Aquí se añade:
     "data": [
         "security/ir.model.access.csv",
         "data/ir_cron.xml",
+        "wizard/commission_maintenance_wizard_views.xml",
         "views/commission_parameter_views.xml",
         "views/invoice_commission_detail_views.xml",
         "views/invoice_commission_line_views.xml",
