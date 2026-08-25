@@ -215,13 +215,14 @@ sudo service odoo18 start</pre>
       <div class="test">
         <div class="test-n">03</div>
         <div class="test-body">
-          <h3>Las comisiones pasan a Borrador, las facturas no</h3>
+          <h3>Solo el hardware pasa a Borrador, y la factura no se mueve</h3>
           <div class="step"><span class="step-label">Haz esto</span>
-            <p>Anota una factura de la lista anterior. Ejecuta <strong>2 · Pasar esas comisiones a Borrador</strong>. Abre después esa factura.</p></div>
+            <p>Busca en la lista anterior una factura que mezcle conceptos —hardware junto a licenciamiento o instalación—. Ejecuta <strong>2 · Pasar esas comisiones a Borrador</strong>. Abre después esa factura.</p></div>
           <div class="step expect"><span class="step-label">Debes ver</span>
-            <p>En la pestaña Comisiones, sus líneas en <strong>Borrador</strong>. Y arriba, la factura sigue en <strong>Publicado</strong>, con su CUFE y su conciliación intactos. El resultado del asistente termina diciendo «Ninguna factura ha cambiado de estado».</p></div>
+            <p>En la pestaña Comisiones, <strong>solo la línea del concepto de hardware</strong> en Borrador. Las de licenciamiento, instalación y soporte siguen en <strong>Por Liquidar</strong>: esos conceptos no dependen del proyecto y su importe es correcto.</p>
+            <p>Y arriba, la factura sigue en <strong>Publicado</strong>, con su CUFE y su conciliación intactos. El resultado del asistente termina diciendo «Ninguna factura ha cambiado de estado».</p></div>
           <div class="step fail"><span class="step-label">Si la factura cambió de estado</span>
-            <p>Para y avísame. No debe pasar: la acción no toca facturas.</p></div>
+            <p>Para y avísame. No debe pasar: la acción no toca facturas. Igual si se movió la comisión de un concepto que no es hardware.</p></div>
         </div>
       </div>
 

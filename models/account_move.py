@@ -296,6 +296,12 @@ class AccountMove(models.Model):
         proyecto no hubiera costado nada. Dejarla en Por Liquidar es lo
         peligroso, porque nada la distingue de una correcta y acaba liquidándose.
 
+        **Solo se mueve la comisión de quien cobra por un concepto de margen.**
+        En la misma factura suele haber conceptos que no dependen de la
+        analítica —licenciamiento, instalación, soporte—, y esos salen bien sin
+        proyecto: mandarlos a Borrador sería frenarle la comisión a un comercial
+        por un dato que no le afecta.
+
         **Las facturas no se tocan.** Siguen contabilizadas, conciliadas y con su
         numeración electrónica intacta; lo único que vuelve a Borrador es la
         comisión, que es un cálculo interno y se rehace pulsando Compute.
@@ -343,11 +349,21 @@ class AccountMove(models.Model):
         con_problema = sin_analitica.mapped("move_id")
         resueltas = vendidas.mapped("move_id") - con_problema
 
+        # Solo se toca la comisión de quien cobra por un concepto que necesita
+        # el margen. En una misma factura conviven conceptos que no dependen de
+        # la analítica —licenciamiento, instalación, soporte—: esos se calculan
+        # bien sin proyecto y mandarlos a Borrador sería castigar a un comercial
+        # por un dato que no afecta a su comisión.
+        def cobra_por_margen(line):
+            return bool(line.params_ids & concepts) or any(
+                d.application_method == "margin" for d in line.detail_ids
+            )
+
         # --- Ida: las que no se pueden calcular todavía ---
         drafted = []
         for move in con_problema:
             lineas = move.commission_line_ids.filtered(
-                lambda l: l.state in ("calculated", "client_paid")
+                lambda l: l.state in ("calculated", "client_paid") and cobra_por_margen(l)
             )
             if not lineas:
                 continue
@@ -357,7 +373,9 @@ class AccountMove(models.Model):
         # --- Vuelta: las que ya tienen la analítica y esperan recálculo ---
         recomputed, failed = [], 0
         for move in resueltas:
-            lineas = move.commission_line_ids.filtered(lambda l: l.state == "draft")
+            lineas = move.commission_line_ids.filtered(
+                lambda l: l.state == "draft" and cobra_por_margen(l)
+            )
             if not lineas:
                 continue
             antes = sum(lineas.mapped("commission_amount"))
