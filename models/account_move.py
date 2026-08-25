@@ -364,6 +364,30 @@ class AccountMove(models.Model):
             drafted.append((move.name, len(lineas), sum(lineas.mapped("commission_amount"))))
             lineas.write({"state": "draft"})
 
+        # --- Reparación: las que nunca debieron ir a Borrador ---
+        # La primera versión de esta acción mandaba a Borrador todas las
+        # comisiones de la factura, también las de licenciamiento, instalación
+        # o soporte, que no dependen de la analítica. Devolverlas es cosa suya:
+        # quien las movió tiene que saber traerlas de vuelta, o se quedan
+        # frenadas para siempre sin que nadie sepa por qué.
+        #
+        # Se reconocen porque están en Borrador, no cobran por margen y ya
+        # tenían un cálculo hecho. Una comisión que nunca se calculó no tiene
+        # importe ni desglose, y esa sí se queda donde está.
+        repaired = []
+        for move in vendidas.mapped("move_id"):
+            sobrantes = move.commission_line_ids.filtered(
+                lambda l: l.state == "draft"
+                and not cobra_por_margen(l)
+                and (l.detail_ids or l.commission_amount)
+            )
+            if not sobrantes:
+                continue
+            repaired.append((move.name, len(sobrantes)))
+            # Se escribe «calculada» y el propio módulo de nómina la lleva
+            # desde ahí a donde corresponda según las fechas que tenga.
+            sobrantes.write({"state": "calculated"})
+
         # --- Vuelta: las que ya tienen la analítica y esperan recálculo ---
         recomputed, failed = [], 0
         for move in resueltas:
@@ -392,12 +416,21 @@ class AccountMove(models.Model):
         _logger.info(
             "account_custom: comisiones a borrador — %s factura(s) con hardware "
             "sin analítica dejan su comisión en Borrador; %s factura(s) ya "
-            "corregidas se han recalculado; %s no se pudieron recalcular. Las "
-            "facturas no se han tocado.",
+            "corregidas se han recalculado; %s comisión(es) que no cobran por "
+            "margen se han sacado de Borrador; %s no se pudieron recalcular. "
+            "Las facturas no se han tocado.",
             len(drafted),
             len(recomputed),
+            sum(n for _, n in repaired),
             failed,
         )
+        for name, cuantas in repaired:
+            _logger.info(
+                "account_custom: %s — %s comisión(es) devueltas de Borrador: no "
+                "cobran por margen, así que la analítica no les afecta.",
+                name,
+                cuantas,
+            )
         for name, cuantas, importe in drafted:
             _logger.warning(
                 "account_custom: %s — %s comisión(es) a Borrador (%.2f sin "
@@ -418,9 +451,11 @@ class AccountMove(models.Model):
         return {
             "drafted": len(drafted),
             "recomputed": len(recomputed),
+            "repaired": sum(n for _, n in repaired),
             "failed": failed,
             "detalle_borrador": drafted,
             "detalle_recalculo": recomputed,
+            "detalle_reparadas": repaired,
         }
 
     def _cron_review_missing_analytic(self, pattern="utilidad"):

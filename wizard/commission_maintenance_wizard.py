@@ -63,7 +63,10 @@ class CommissionMaintenanceWizard(models.TransientModel):
                 "bueno. Las facturas no se tocan: siguen contabilizadas y "
                 "conciliadas.\n\nLanzarla otra vez después de poner la cuenta "
                 "analítica recalcula las que ya estén corregidas y las devuelve "
-                "a su estado normal. Nunca toca una comisión liquidada o cerrada.",
+                "a su estado normal.\n\nSolo frena los conceptos que se cobran "
+                "sobre el margen. Si encuentra en Borrador comisiones de "
+                "licenciamiento, instalación o soporte, que no dependen del "
+                "proyecto, las saca de ahí. Nunca toca una liquidada o cerrada.",
             },
             {
                 "key": "margin_base",
@@ -145,13 +148,17 @@ class CommissionMaintenanceWizard(models.TransientModel):
         }
 
     def action_back(self):
-        """Volver a elegir, conservando el asistente abierto."""
+        """Volver a elegir: se abre un asistente limpio.
+
+        Vaciar el de antes no valía: «Operación» es obligatorio, así que
+        ponerlo a falso reventaba con un error de validación en cuanto se
+        pulsaba el botón. Abrir uno nuevo es además lo que se espera, porque
+        deja el formulario como recién entrado.
+        """
         self.ensure_one()
-        self.write({"result": False, "executed": False, "task": False})
         return {
             "type": "ir.actions.act_window",
             "res_model": self._name,
-            "res_id": self.id,
             "view_mode": "form",
             "target": "new",
         }
@@ -204,6 +211,12 @@ class CommissionMaintenanceWizard(models.TransientModel):
             "%s factura(s) que ya la tienen puesta se han recalculado."
             % res["recomputed"],
         ]
+        if res.get("repaired"):
+            lineas.append(
+                "%s comisión(es) se han sacado de Borrador: son de conceptos "
+                "que no dependen del proyecto —licenciamiento, instalación, "
+                "soporte— y nunca debieron frenarse." % res["repaired"]
+            )
         if res.get("failed"):
             lineas.append(
                 "%s no se pudieron recalcular; suele ser que les falta "
