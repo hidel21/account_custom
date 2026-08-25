@@ -232,11 +232,20 @@ class InvoiceCommissionLine(models.Model):
                         "El cliente va por su año %s y no corresponde: %s." % (
                             year, ', '.join(fuera.mapped('name'))))
             # Una comisión en Borrador no dice por qué lo está. Si algo de lo
-            # anterior lo explica, ya está dicho; si no, es que falta calcularla.
+            # anterior lo explica, ya está dicho. Si no, hay dos motivos muy
+            # distintos y conviene no confundirlos: una que nunca se calculó no
+            # tiene importe, y una que sí lo tiene es que alguien la frenó.
             if line.state == 'draft' and not avisos:
-                avisos.append(
-                    "Está en Borrador: todavía no se ha calculado. Pulse "
-                    "Compute en la factura.")
+                if line.detail_ids or line.commission_amount:
+                    avisos.append(
+                        "Está en Borrador con el cálculo hecho: se frenó a "
+                        "propósito. Si su concepto no depende del proyecto, la "
+                        "operación «Pasar esas comisiones a Borrador» la "
+                        "devuelve a su estado normal.")
+                else:
+                    avisos.append(
+                        "Está en Borrador: todavía no se ha calculado. Pulse "
+                        "Compute en la factura.")
 
             line.param_alert = ' '.join(avisos) or False
 
