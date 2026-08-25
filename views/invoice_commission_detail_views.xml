@@ -8,11 +8,7 @@
                 <field name="model">invoice.commission.detail</field>
                 <field name="arch" type="xml">
                         <list string="Desglose de Comisiones" create="false" delete="false"
-                                decoration-success="state == 'paid'"
-                                decoration-info="state == 'client_paid'"
-                                decoration-warning="state == 'out_of_cycle'"
-                                decoration-danger="state == 'overdue'"
-                                decoration-muted="state in ('draft', 'calculated', 'closed')">
+>
                                 <field name="invoice_id" optional="show" />
                                 <field name="partner_id" optional="show" />
                                 <field name="employee_id" optional="show" />
