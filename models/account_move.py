@@ -634,6 +634,30 @@ class AccountMove(models.Model):
             )
         return descuadres
 
+    def write(self, vals):
+        """Se salta la escritura del estado de comisión cuando no cambia nada.
+
+        El cálculo del módulo original termina con
+        ``self.commission_state = 'calculated'`` en cada factura, y casi
+        siempre le está escribiendo el valor que ya tenía. Parece inofensivo,
+        pero un ``write`` sobre ``account.move`` arrastra la cadena entera de
+        módulos que extienden la factura —facturación electrónica DIAN,
+        suscripciones, compras, el módulo venezolano— y el recálculo de sus
+        líneas dinámicas: unos 120 ms cada vez.
+
+        Medido en el recálculo en lote: de los 39 segundos que tardaban 277
+        facturas, la mitad se iba en reescribir un dato que no cambiaba.
+
+        La guarda es deliberadamente estrecha: solo cuando lo único que se
+        escribe es el estado de comisión y ya vale eso. Cualquier otra
+        escritura pasa intacta.
+        """
+        if list(vals) == ["commission_state"] and all(
+            move.commission_state == vals["commission_state"] for move in self
+        ):
+            return True
+        return super().write(vals)
+
     def _cron_apply_margin_base(self, pattern="utilidad", recompute=True):
         """Pone en «Margen del Proyecto» las reglas cuyo concepto habla de utilidad.
 
