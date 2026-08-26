@@ -1,0 +1,432 @@
+<title>Comisión sobre el margen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;600;700&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+
+<style>
+  :root {
+    --ground:      #F5F6F3;
+    --surface:     #FFFFFF;
+    --surface-alt: #EDF0EC;
+    --ink:         #16211F;
+    --ink-soft:    #5A6A66;
+    --rule:        #DCE2DC;
+    --accent:      #14594E;
+    --accent-soft: #E3EEE9;
+    --wrong:       #A2432B;
+    --wrong-soft:  #F6E8E3;
+    --shadow:      0 1px 2px rgba(22,33,31,.06), 0 8px 24px -16px rgba(22,33,31,.25);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground:      #0F1513;
+      --surface:     #171F1C;
+      --surface-alt: #1E2724;
+      --ink:         #E7EDEA;
+      --ink-soft:    #9BABA6;
+      --rule:        #2B3733;
+      --accent:      #63C4AC;
+      --accent-soft: #16302A;
+      --wrong:       #E88F70;
+      --wrong-soft:  #33201A;
+      --shadow:      0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.8);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --ground:      #0F1513;
+    --surface:     #171F1C;
+    --surface-alt: #1E2724;
+    --ink:         #E7EDEA;
+    --ink-soft:    #9BABA6;
+    --rule:        #2B3733;
+    --accent:      #63C4AC;
+    --accent-soft: #16302A;
+    --wrong:       #E88F70;
+    --wrong-soft:  #33201A;
+    --shadow:      0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.8);
+  }
+
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 60rem;
+    margin-inline: auto;
+    padding: clamp(2rem, 5vw, 4.5rem) clamp(1.1rem, 4vw, 2.5rem) 5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 3.25rem;
+  }
+
+  .prose { max-width: 40rem; display: flex; flex-direction: column; gap: 1rem; }
+
+  h1, h2, h3 {
+    font-family: "Zilla Slab", Georgia, serif;
+    text-wrap: balance;
+    line-height: 1.15;
+    margin: 0;
+  }
+  h1 { font-size: clamp(2.1rem, 5.5vw, 3.1rem); font-weight: 700; letter-spacing: -.015em; }
+  h2 { font-size: clamp(1.4rem, 3vw, 1.75rem); font-weight: 600; }
+  h3 { font-size: 1.115rem; font-weight: 600; }
+  p  { margin: 0; }
+
+  .eyebrow {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: .7rem;
+    font-weight: 600;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  .lead { font-size: 1.2rem; color: var(--ink-soft); max-width: 38rem; }
+
+  header.masthead {
+    display: flex; flex-direction: column; gap: 1rem;
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 2rem;
+  }
+  .meta {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: .78rem; color: var(--ink-soft);
+    display: flex; flex-wrap: wrap; gap: .4rem 1.4rem;
+  }
+
+  section { display: flex; flex-direction: column; gap: 1.35rem; }
+
+  .section-head { display: flex; flex-direction: column; gap: .45rem; }
+
+  /* ---- El panel de la comparación ---- */
+  .compare {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .compare-title {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: .74rem; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--ink-soft);
+    padding: .85rem 1.25rem;
+    border-bottom: 1px solid var(--rule);
+    background: var(--surface-alt);
+  }
+  .compare-grid {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.75rem 1.25rem;
+  }
+  @media (max-width: 34rem) {
+    .compare-grid { grid-template-columns: 1fr; gap: 1.5rem; }
+    .arrow { transform: rotate(90deg); justify-self: start; }
+  }
+  .cell { display: flex; flex-direction: column; gap: .3rem; }
+  .cell-label {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: .72rem; letter-spacing: .1em; text-transform: uppercase;
+  }
+  .cell-num {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(1.35rem, 3.4vw, 1.85rem);
+    font-weight: 600;
+    letter-spacing: -.01em;
+  }
+  .cell-note { font-size: .92rem; color: var(--ink-soft); }
+  .is-wrong .cell-label, .is-wrong .cell-num { color: var(--wrong); }
+  .is-right .cell-label, .is-right .cell-num { color: var(--accent); }
+  .arrow { color: var(--ink-soft); font-size: 1.5rem; line-height: 1; }
+  .compare-foot {
+    border-top: 1px solid var(--rule);
+    padding: 1rem 1.25rem;
+    font-size: .95rem;
+    color: var(--ink-soft);
+    background: var(--surface-alt);
+  }
+
+  /* ---- Contraste concepto / regla ---- */
+  .facing {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: 1rem;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 1.2rem 1.3rem;
+    display: flex; flex-direction: column; gap: .5rem;
+  }
+  .card q {
+    font-family: "Zilla Slab", Georgia, serif;
+    font-size: 1.2rem; font-weight: 600;
+    quotes: "«" "»";
+  }
+
+  /* ---- Pasos y checklist ---- */
+  ol.steps, ul.checks { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 1.15rem; }
+  ol.steps > li, ul.checks > li {
+    display: grid; grid-template-columns: 2rem 1fr; gap: .2rem 1rem;
+    align-items: baseline;
+  }
+  .marker {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: .8rem; font-weight: 600;
+    color: var(--accent);
+    border-top: 2px solid var(--accent);
+    padding-top: .35rem;
+  }
+  ol.steps h3, ul.checks h3 { grid-column: 2; }
+  ol.steps p, ul.checks p { grid-column: 2; color: var(--ink-soft); max-width: 38rem; }
+
+  /* ---- Tablas ---- */
+  .scroller { overflow-x: auto; border: 1px solid var(--rule); border-radius: 3px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+  th, td { padding: .7rem 1rem; text-align: left; border-bottom: 1px solid var(--rule); }
+  thead th {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: .7rem; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--ink-soft); background: var(--surface-alt);
+    white-space: nowrap;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  td.num {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap;
+  }
+  .was { color: var(--wrong); }
+  .now { color: var(--accent); font-weight: 500; }
+
+  /* ---- Ruta de menú ---- */
+  .path {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: .85rem;
+    background: var(--accent-soft);
+    color: var(--accent);
+    padding: .15em .45em;
+    border-radius: 2px;
+    white-space: nowrap;
+  }
+
+  .callout {
+    border-left: 3px solid var(--accent);
+    background: var(--surface);
+    padding: 1.1rem 1.3rem;
+    display: flex; flex-direction: column; gap: .55rem;
+    max-width: 42rem;
+  }
+  .callout.warn { border-left-color: var(--wrong); }
+  .callout strong { font-weight: 600; }
+
+  dl.glossary { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.15rem; }
+  dl.glossary div { display: flex; flex-direction: column; gap: .25rem; }
+  dl.glossary dt { font-weight: 600; }
+  dl.glossary dd { margin: 0; color: var(--ink-soft); font-size: .95rem; }
+
+  footer.closing {
+    border-top: 1px solid var(--rule);
+    padding-top: 1.5rem;
+    font-size: .9rem;
+    color: var(--ink-soft);
+    max-width: 40rem;
+  }
+
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+
+<div class="page">
+
+  <header class="masthead">
+    <span class="eyebrow">Comisiones · Nota para contabilidad y nómina</span>
+    <h1>La comisión de hardware salía sobre lo facturado</h1>
+    <p class="lead">Debía salir sobre la ganancia del proyecto. Ya está corregido; esto explica qué pasaba, qué se hizo y qué mirar en cada factura nueva.</p>
+    <div class="meta">
+      <span>Caso de referencia: FAC3601</span>
+      <span>Corregido en agosto de 2026</span>
+    </div>
+  </header>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">El error</span>
+      <h2>Se comisionaba sobre el dinero que entró, no sobre el que se ganó</h2>
+    </div>
+    <div class="prose">
+      <p>En la factura FAC3601 se vendieron 86,4 millones en equipos. Pero ese proyecto tuvo compras a proveedores, y una vez descontadas la ganancia real fue de 41,1 millones. La comisión de hardware se calculó sobre los 86,4.</p>
+    </div>
+
+    <div class="compare">
+      <div class="compare-title">FAC3601 · comisión de hardware al 7 %</div>
+      <div class="compare-grid">
+        <div class="cell is-wrong">
+          <span class="cell-label">Como se calculaba</span>
+          <span class="cell-num">$ 6.052.586</span>
+          <span class="cell-note">7 % de 86.465.516 facturados</span>
+        </div>
+        <div class="arrow" aria-hidden="true">→</div>
+        <div class="cell is-right">
+          <span class="cell-label">Como debe calcularse</span>
+          <span class="cell-num">$ 2.882.842</span>
+          <span class="cell-note">7 % de 41.183.456 de margen</span>
+        </div>
+      </div>
+      <div class="compare-foot">La diferencia son 3,1 millones en una sola factura. No es un redondeo: es comisionar la venta entera como si no hubiera costado nada producirla.</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">La causa</span>
+      <h2>El concepto decía una cosa y la configuración hacía otra</h2>
+    </div>
+    <div class="facing">
+      <div class="card">
+        <span class="eyebrow">El concepto se llama</span>
+        <q>Hardware Utilidad 50-100M</q>
+        <p class="cell-note">El nombre ya dice que la tarifa va sobre la <strong>utilidad</strong>.</p>
+      </div>
+      <div class="card">
+        <span class="eyebrow">Pero en la ficha del producto ponía</span>
+        <q>Base de cálculo: Base</q>
+        <p class="cell-note">Y «Base» significa el importe facturado, sin descontar nada.</p>
+      </div>
+    </div>
+    <div class="prose">
+      <p>Odoo hacía exactamente lo que le habían configurado. El sistema ya sabía calcular sobre el margen desde hace semanas, pero ninguna ficha de producto lo tenía activado: las cien reglas de comisión del sistema estaban en «Base».</p>
+      <p>Nadie lo detectó antes porque las dos cifras se parecen cuando el proyecto tiene pocos costes. Se nota justo en los proyectos grandes, que son los que más comisión pagan.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">La corrección</span>
+      <h2>Dos acciones que se lanzan a mano, en este orden</h2>
+    </div>
+    <ol class="steps">
+      <li>
+        <span class="marker">1</span>
+        <h3>Calcular los conceptos de Utilidad sobre el margen</h3>
+        <p>Cambia las 24 reglas de los conceptos que hablan de utilidad y vuelve a calcular solo las facturas que venden esos productos. Nunca toca una comisión ya liquidada, porque eso falsearía la nómina en la que se pagó. Cada importe que se mueve queda registrado con su valor anterior.</p>
+      </li>
+      <li>
+        <span class="marker">2</span>
+        <h3>Revisar el tramo de utilidad elegido</h3>
+        <p>No cambia nada: avisa. Al cambiar la base, el tramo elegido puede dejar de encajar, y esa decisión no la puede tomar el sistema. Deja la lista de facturas que hay que repasar.</p>
+      </li>
+    </ol>
+    <div class="prose">
+      <p>Las dos están en <span class="path">Ajustes → Técnico → Acciones planificadas</span>, desactivadas a propósito: solo se ejecutan cuando alguien pulsa <em>Ejecutar manualmente</em>. Lanzarlas dos veces no hace daño.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">El efecto</span>
+      <h2>Qué comisiones cambiaron de importe</h2>
+    </div>
+    <div class="scroller">
+      <table>
+        <thead>
+          <tr><th>Factura</th><th>Comercial</th><th>Antes</th><th>Después</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>FAC3601</td><td>Genesis Carolina</td><td class="num was">9.011.310</td><td class="num now">4.292.080</td></tr>
+          <tr><td>FAC3642</td><td>Kerlyn Dayana</td><td class="num was">255.000</td><td class="num now">33.566</td></tr>
+          <tr><td>FV2588</td><td>Kerlyn Dayana</td><td class="num was">85.995</td><td class="num now">9.445</td></tr>
+          <tr><td>FAC3642</td><td>Genesis Carolina</td><td class="num was">76.500</td><td class="num now">10.070</td></tr>
+          <tr><td>FV2563</td><td>Andres Ricardo</td><td class="num was">53.000</td><td class="num now">26.784</td></tr>
+          <tr><td>FV2588</td><td>Genesis Carolina</td><td class="num was">34.398</td><td class="num now">3.778</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="cell-note">Medido sobre las 534 comisiones del sistema: cambian seis. Ninguna estaba liquidada, así que no se movió nada ya pagado.</p>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">Para que no vuelva a pasar</span>
+      <h2>Cuatro cosas que revisar</h2>
+    </div>
+    <ul class="checks">
+      <li>
+        <span class="marker">01</span>
+        <h3>Producto nuevo con concepto de utilidad: poner «Margen del Proyecto»</h3>
+        <p>En la ficha del producto, pestaña <strong>Comisiones</strong>, la columna <strong>Base de cálculo</strong>. Si el concepto habla de utilidad y ahí pone «Base», la comisión saldrá sobre la venta entera. Es exactamente el error que se acaba de corregir, y en un producto nuevo nadie lo va a notar hasta que llegue una factura grande.</p>
+      </li>
+      <li>
+        <span class="marker">02</span>
+        <h3>Cuenta analítica en la venta y en todas las compras del proyecto</h3>
+        <p>El margen se calcula restando a lo facturado lo que costó, y los costes se reconocen porque las facturas de proveedor llevan la cuenta analítica del proyecto. Si a una compra se le olvida, ese gasto no se resta y la comisión sale más alta de lo que toca. Sin ninguna cuenta analítica, el margen es igual a lo facturado y volvemos al punto de partida.</p>
+      </li>
+      <li>
+        <span class="marker">03</span>
+        <h3>Elegir el tramo por la utilidad, no por la facturación</h3>
+        <p>En FAC3601 estaba elegido «Utilidad 50-100M» porque se facturaron 86 millones. Pero la utilidad son 41, así que el tramo que corresponde es «20-50M», con su porcentaje. Al seleccionar el parámetro en la pestaña Comisiones, la cifra que manda es la ganancia del proyecto.</p>
+      </li>
+      <li>
+        <span class="marker">04</span>
+        <h3>Contrastar con el Margen bruto antes de dar la comisión por buena</h3>
+        <p>Es la comprobación que descubre cualquier fallo de los anteriores, y toma diez segundos. Está explicada aquí abajo.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">La comprobación</span>
+      <h2>Las bases de la factura tienen que sumar el margen del proyecto</h2>
+    </div>
+    <div class="prose">
+      <p>Abre la cuenta analítica del proyecto y mira el botón <strong>Margen bruto</strong> de arriba. Esa cifra tiene que coincidir con la suma de las bases de comisión de hardware de la factura.</p>
+    </div>
+    <div class="callout">
+      <p><strong>En FAC3601:</strong> las tres líneas de equipos quedan con bases de 14.480.210, 9.500.502 y 37.334.713. Suman 61.315.425, que es justo el margen bruto que enseña la cuenta analítica.</p>
+      <p>Si no cuadra, casi siempre es una compra del proyecto a la que se le olvidó la cuenta analítica, o una línea de la factura sin analítica.</p>
+    </div>
+    <div class="callout warn">
+      <p><strong>Y una advertencia que no cambia:</strong> volver a pulsar <em>Compute</em> en una factura antigua puede moverle el importe, porque el cálculo aplica siempre las tarifas de hoy y las tarifas cambian. Antes de recalcular una factura vieja, conviene anotar lo que decía.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">Vocabulario</span>
+      <h2>Cuatro palabras que aparecen todo el rato</h2>
+    </div>
+    <dl class="glossary">
+      <div>
+        <dt>Margen bruto</dt>
+        <dd>Lo que se facturó al cliente menos lo que costó el proyecto. Es la ganancia real, y es sobre lo que debe pagarse la comisión de hardware.</dd>
+      </div>
+      <div>
+        <dt>Cuenta analítica</dt>
+        <dd>La etiqueta del proyecto. Es lo que permite juntar en un sitio la venta y todas sus compras; sin ella el sistema no sabe qué costó cada proyecto.</dd>
+      </div>
+      <div>
+        <dt>Base de cálculo</dt>
+        <dd>Sobre qué importe se aplica el porcentaje. «Base» es lo facturado; «Margen del Proyecto» es la ganancia.</dd>
+      </div>
+      <div>
+        <dt>Tramo</dt>
+        <dd>El rango de utilidad que fija el porcentaje: 0-20M, 20-50M, 50-100M, 100M+. Se elige a mano en cada factura.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <footer class="closing">
+    <p>Si al recalcular una factura aparece el aviso de que faltan parámetros de comisión, es que esa factura tiene un empleado sin concepto seleccionado: se completa en la pestaña Comisiones y se vuelve a calcular. Ante cualquier cifra que no cuadre con el Margen bruto, mejor preguntar antes de liquidar.</p>
+  </footer>
+
+</div>

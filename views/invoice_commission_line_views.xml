@@ -76,13 +76,45 @@
                  columna Factura, así que se retira de la lista. -->
             <field name="invoice_number" position="replace" />
 
+            <!-- El color va en la insignia del estado, no en la fila.
+                 Pintar la fila entera teñía de azul el nombre del empleado, el
+                 cliente y la factura, que no tienen nada que ver con el estado,
+                 y encima dejaba la insignia gris: se leía justo al revés.
+
+                 El módulo base solo coloreaba tres estados, así que Por
+                 Liquidar, Cerrada, Fuera de Corte y En Mora salían sin
+                 distinguir. -->
+            <xpath expr="//list" position="attributes">
+                <attribute name="decoration-muted"></attribute>
+                <attribute name="decoration-info"></attribute>
+                <attribute name="decoration-success"></attribute>
+            </xpath>
+
+            <field name="state" position="attributes">
+                <attribute name="decoration-muted">state in ('draft', 'calculated', 'closed')</attribute>
+                <attribute name="decoration-info">state == 'client_paid'</attribute>
+                <attribute name="decoration-success">state == 'paid'</attribute>
+                <attribute name="decoration-warning">state == 'out_of_cycle'</attribute>
+                <attribute name="decoration-danger">state == 'overdue'</attribute>
+            </field>
+
             <field name="commission_amount" position="before">
                 <field name="concept_summary" optional="show" />
                 <field name="commission_base" optional="show" sum="Total Base" />
                 <field name="effective_percentage" optional="show" />
                 <field name="percentage_summary" optional="show" />
+                <!-- Oculta por defecto: la lista ya va cargada y el aviso es
+                     texto largo. Se enciende desde el selector de columnas
+                     cuando hay que averiguar por qué una comisión no cuadra. -->
+                <field name="param_alert" optional="hide" />
             </field>
             <field name="invoice_id" position="after">
+                <!-- Recursos Humanos copiaba el número a mano para buscar la
+                     factura: en una lista el campo de relación es texto plano y
+                     nada dice que se pueda pinchar. El botón lo hace evidente. -->
+                <button name="action_open_invoice" type="object"
+                    icon="fa-external-link" title="Abrir la factura"
+                    invisible="not invoice_id" />
                 <field name="commission_period_name" optional="show" />
                 <field name="commission_sequence" optional="show" />
                 <field name="client_year" optional="hide" />
@@ -103,9 +135,13 @@
                  Liquidada, no «el cliente pagó». Además faltaban los cuatro
                  estados que se añadieron.
 
-                 Se rehacen los siete, en el orden del recorrido y con el mismo
-                 nombre que se ve en la columna Estado, para que la lista y los
-                 filtros se llamen igual. Al ir seguidos sin separador, Odoo los
+                 Se rehacen en el orden del recorrido y con el mismo nombre que
+                 se ve en la columna Estado, para que la lista y los filtros se
+                 llamen igual. Están los siete: el que antes se retiró se
+                 llamaba «Pagada» y se confundía con «Liquidada», pero al
+                 renombrarlo a «Por Liquidar» pasa a ser el más útil de todos
+                 —lo cobrado al cliente y pendiente de pagar al comercial—, así
+                 que vuelve a la lista. Al ir seguidos sin separador, Odoo los
                  combina con «o»: marcar Pagada y Liquidada trae las dos.
 
                  Primero se retiran los dos que se van a redefinir dentro del
@@ -117,9 +153,9 @@
             <xpath expr="//filter[@name='filter_calculated']" position="replace">
                 <filter name="filter_draft" string="Borrador"
                     domain="[('state', '=', 'draft')]" />
-                <filter name="filter_calculated" string="Por Liquidar"
+                <filter name="filter_calculated" string="Por Cobrar"
                     domain="[('state', '=', 'calculated')]" />
-                <filter name="filter_client_paid" string="Pagada"
+                <filter name="filter_client_paid" string="Por Liquidar"
                     domain="[('state', '=', 'client_paid')]" />
                 <filter name="filter_paid" string="Liquidada"
                     domain="[('state', '=', 'paid')]" />

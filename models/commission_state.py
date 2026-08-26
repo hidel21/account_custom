@@ -10,8 +10,8 @@
 # tres se marcan a mano.
 COMMISSION_STATES = [
     ('draft', 'Borrador'),
-    ('calculated', 'Por Liquidar'),
-    ('client_paid', 'Pagada'),
+    ('calculated', 'Por Cobrar'),
+    ('client_paid', 'Por Liquidar'),
     ('paid', 'Liquidada'),
     ('closed', 'Cerrada'),
     ('out_of_cycle', 'Fuera de Corte'),
@@ -23,8 +23,8 @@ COMMISSION_STATES = [
 # encima de la etiqueta.
 COMMISSION_STATE_HELP = """Recorrido de una comisión:
 * Borrador: se añadió el empleado, pero todavía no se ha pulsado Compute.
-* Por Liquidar: ya está calculada y el cliente aún no ha pagado la factura.
-* Pagada: el cliente pagó la factura. La comisión ya se puede llevar a nómina.
+* Por Cobrar: ya está calculada, pero el cliente aún no ha pagado la factura.
+* Por Liquidar: el cliente pagó. La comisión ya se puede llevar a nómina.
 * Liquidada: se le pagó al comercial. Lo marca la fecha de liquidación.
 * Cerrada: el lote de nómina en el que se liquidó ya está cerrado.
 * Fuera de Corte: el cliente pagó después del cierre de nómina, así que se \

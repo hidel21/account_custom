@@ -1,6 +1,7 @@
 import logging
 
 from odoo import api, fields, models
+from odoo.exceptions import UserError
 from odoo.tools.misc import formatLang
 
 from .commission_parameter import COMMISSION_CONCEPTS
@@ -139,7 +140,9 @@ class InvoiceCommissionLine(models.Model):
                 aplicables |= reglas.parameter_id
             record.available_param_ids = aplicables
 
-    @api.depends('params_ids', 'available_param_ids', 'client_year')
+    @api.depends('params_ids', 'available_param_ids', 'client_year', 'state',
+                 'detail_ids.base_amount',
+                 'invoice_id.invoice_line_ids.analytic_distribution')
     def _compute_param_alert(self):
         """Contrasta los parámetros elegidos con el año del cliente.
 
@@ -147,12 +150,54 @@ class InvoiceCommissionLine(models.Model):
         año en los parámetros. Mientras estén a 0, ni avisa ni sugiere: el
         módulo se comporta exactamente como antes.
         """
+        # Lo que es igual para todo el lote se calcula una vez: en una lista de
+        # 500 comisiones, preguntarlo por fila serían mil búsquedas.
+        Parameter = self.env['commission.parameter']
+        conceptos_margen = Parameter._margin_concepts()
+        plantillas_margen = self.env['product.commission.line'].search(
+            [('parameter_id', 'in', conceptos_margen.ids)]).product_tmpl_id
+
         for line in self:
             year = line.client_year
             con_condicion = line.params_ids.filtered(
                 lambda p: p.has_year_condition())
 
             avisos = []
+
+            # Comisión que sale del margen sobre una factura sin proyecto: se
+            # calculó sobre la venta entera, como si no hubiera costado nada.
+            # Es el caso más traicionero de todos, porque el importe que
+            # aparece es perfectamente plausible y nada lo delata.
+            del_margen = line.params_ids & conceptos_margen
+            if del_margen:
+                sin_proyecto = line.invoice_id.invoice_line_ids.filtered(
+                    lambda l: l.display_type == 'product'
+                    and l.product_id.product_tmpl_id in plantillas_margen
+                    and not l.analytic_distribution)
+                if sin_proyecto:
+                    avisos.append(
+                        "Se calculó sobre la venta entera: %s línea(s) de la "
+                        "factura no tienen cuenta analítica, así que no hay "
+                        "costes del proyecto que restar." % len(sin_proyecto))
+
+                # Tramo elegido contra la utilidad real. La base ya es el
+                # margen cuando la regla está en «Margen del Proyecto».
+                for concepto in del_margen:
+                    tramo = concepto._utility_range()
+                    if not tramo:
+                        continue
+                    base = sum(line.detail_ids.filtered(
+                        lambda d: d.parameter_id == concepto).mapped('base_amount'))
+                    if not base or tramo[0] <= base < tramo[1]:
+                        continue
+                    encaja = Parameter._range_for_amount(base, conceptos_margen)
+                    avisos.append(
+                        "El tramo no encaja: «%s» con una utilidad de %s. Le "
+                        "corresponde %s." % (
+                            concepto.name,
+                            '{:,.2f}'.format(base),
+                            '«%s»' % encaja.name if encaja
+                            else 'un tramo que no está configurado'))
 
             # El caso más silencioso de todos: se eligió un parámetro que no
             # tiene ninguna tarifa para el departamento de este empleado en los
@@ -187,6 +232,22 @@ class InvoiceCommissionLine(models.Model):
                     avisos.append(
                         "El cliente va por su año %s y no corresponde: %s." % (
                             year, ', '.join(fuera.mapped('name'))))
+            # Una comisión en Borrador no dice por qué lo está. Si algo de lo
+            # anterior lo explica, ya está dicho. Si no, hay dos motivos muy
+            # distintos y conviene no confundirlos: una que nunca se calculó no
+            # tiene importe, y una que sí lo tiene es que alguien la frenó.
+            if line.state == 'draft' and not avisos:
+                if line.detail_ids or line.commission_amount:
+                    avisos.append(
+                        "Está en Borrador con el cálculo hecho: se frenó a "
+                        "propósito. Si su concepto no depende del proyecto, la "
+                        "operación «Pasar esas comisiones a Borrador» la "
+                        "devuelve a su estado normal.")
+                else:
+                    avisos.append(
+                        "Está en Borrador: todavía no se ha calculado. Pulse "
+                        "Compute en la factura.")
+
             line.param_alert = ' '.join(avisos) or False
 
             # La sugerencia son los parámetros que de verdad tienen tarifa
@@ -199,6 +260,26 @@ class InvoiceCommissionLine(models.Model):
                 if con_año:
                     disponibles = con_año.filtered(lambda p: p.matches_year(year))
             line.param_suggestion = ', '.join(disponibles.mapped('name')) or False
+
+    def action_open_invoice(self):
+        """Abre la factura de esta comisión.
+
+        En una lista, un campo de relación se pinta como texto plano: aunque
+        Odoo lo abra al pincharlo, nada dice que se pueda, y el área de clic es
+        el ancho del nombre. Por eso en Recursos Humanos acababan copiando el
+        número de factura a mano para buscarla. Un botón con icono lo hace
+        evidente y da un blanco cómodo.
+        """
+        self.ensure_one()
+        if not self.invoice_id:
+            raise UserError(
+                "Esta comisión no tiene factura asociada, así que no hay nada "
+                "que abrir.")
+        accion = self.invoice_id.get_formview_action()
+        # En la ventana principal y no en un diálogo: se viene a corregir la
+        # factura, no solo a mirarla.
+        accion.update({'target': 'current', 'name': self.invoice_id.name})
+        return accion
 
     @api.onchange('params_ids', 'employee_id')
     def _onchange_params_year(self):

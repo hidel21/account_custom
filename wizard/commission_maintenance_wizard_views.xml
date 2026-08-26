@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_commission_maintenance_wizard_form" model="ir.ui.view">
+        <field name="name">commission.maintenance.wizard.form</field>
+        <field name="model">commission.maintenance.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Mantenimiento de comisiones">
+                <field name="executed" invisible="1"/>
+
+                <!-- Antes de ejecutar: elegir y leer qué hace -->
+                <group invisible="executed">
+                    <field name="task" widget="radio"/>
+                </group>
+                <div class="alert alert-info" role="status"
+                     invisible="executed or not task">
+                    <field name="explanation" readonly="1" nolabel="1"
+                           class="mb-0" style="white-space: pre-wrap;"/>
+                </div>
+                <p class="text-muted" invisible="executed">
+                    La primera es la de uso diario: recalcula y deja cada comisión
+                    en su sitio de una sola pasada. Las demás son operaciones
+                    sueltas, para revisar algo concreto o para cambios de
+                    configuración que se hacen una vez.
+                </p>
+
+                <!-- Después: el resultado, en pantalla -->
+                <div invisible="not executed">
+                    <h3>Resultado</h3>
+                    <field name="result" readonly="1" nolabel="1"
+                           style="white-space: pre-wrap; font-family: monospace; font-size: 0.9em;"/>
+                    <p class="text-muted mt-3">
+                        Queda también en el registro del servidor, con el detalle
+                        completo de cada importe que se ha movido.
+                    </p>
+                </div>
+
+                <footer>
+                    <button name="action_run" type="object" string="Ejecutar"
+                            class="btn-primary" data-hotkey="q"
+                            invisible="executed or not task"/>
+                    <button name="action_back" type="object"
+                            string="Hacer otra cosa" class="btn-secondary"
+                            invisible="not executed"/>
+                    <button string="Cerrar" class="btn-secondary"
+                            special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_commission_maintenance_wizard" model="ir.actions.act_window">
+        <field name="name">Mantenimiento de comisiones</field>
+        <field name="res_model">commission.maintenance.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_commission_maintenance_wizard_form"/>
+        <field name="target">new</field>
+    </record>
+
+    <!-- Cuelga al lado del Reporte de Comisiones, que es adonde ya van a
+         mirarlas. Restringido a responsables: estas operaciones mueven importes
+         de muchas facturas a la vez. -->
+    <menuitem id="menu_commission_maintenance"
+              name="Mantenimiento de comisiones"
+              parent="hr.hr_menu_hr_reports"
+              action="action_commission_maintenance_wizard"
+              groups="om_hr_payroll.group_hr_payroll_manager,account.group_account_manager"
+              sequence="21"/>
+
+</odoo>

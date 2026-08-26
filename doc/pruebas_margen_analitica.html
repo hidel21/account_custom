@@ -1,0 +1,405 @@
+<title>Protocolo de prueba · Margen y analítica</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;600;700&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+
+<style>
+  :root {
+    --ground:      #F5F6F3;
+    --surface:     #FFFFFF;
+    --surface-alt: #EDF0EC;
+    --ink:         #16211F;
+    --ink-soft:    #5A6A66;
+    --rule:        #DCE2DC;
+    --accent:      #14594E;
+    --accent-soft: #E3EEE9;
+    --wrong:       #A2432B;
+    --wrong-soft:  #F6E8E3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground:#0F1513; --surface:#171F1C; --surface-alt:#1E2724;
+      --ink:#E7EDEA; --ink-soft:#9BABA6; --rule:#2B3733;
+      --accent:#63C4AC; --accent-soft:#16302A;
+      --wrong:#E88F70; --wrong-soft:#33201A;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground:#0F1513; --surface:#171F1C; --surface-alt:#1E2724;
+    --ink:#E7EDEA; --ink-soft:#9BABA6; --rule:#2B3733;
+    --accent:#63C4AC; --accent-soft:#16302A;
+    --wrong:#E88F70; --wrong-soft:#33201A;
+  }
+
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
+    font-size: 1.0625rem; line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page {
+    max-width: 58rem; margin-inline: auto;
+    padding: clamp(2rem,5vw,4rem) clamp(1.1rem,4vw,2.5rem) 5rem;
+    display: flex; flex-direction: column; gap: 3rem;
+  }
+  h1,h2,h3 { font-family:"Zilla Slab",Georgia,serif; text-wrap:balance; line-height:1.15; margin:0; }
+  h1 { font-size: clamp(2rem,5vw,2.9rem); font-weight:700; letter-spacing:-.015em; }
+  h2 { font-size: clamp(1.3rem,3vw,1.6rem); font-weight:600; }
+  h3 { font-size: 1.08rem; font-weight:600; }
+  p { margin:0; }
+
+  .eyebrow {
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+    font-size:.7rem; font-weight:600; letter-spacing:.16em;
+    text-transform:uppercase; color: var(--accent);
+  }
+  .lead { font-size:1.15rem; color: var(--ink-soft); max-width:38rem; }
+
+  header.masthead {
+    display:flex; flex-direction:column; gap:.9rem;
+    border-bottom:2px solid var(--ink); padding-bottom:1.8rem;
+  }
+  .meta {
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+    font-size:.78rem; color:var(--ink-soft);
+    display:flex; flex-wrap:wrap; gap:.35rem 1.4rem;
+  }
+
+  section { display:flex; flex-direction:column; gap:1.25rem; }
+  .section-head { display:flex; flex-direction:column; gap:.4rem; }
+  .prose { max-width:40rem; display:flex; flex-direction:column; gap:.9rem; }
+
+  /* Tarjetas de prueba */
+  .tests { display:flex; flex-direction:column; gap:1rem; }
+  .test {
+    background:var(--surface); border:1px solid var(--rule); border-radius:3px;
+    display:grid; grid-template-columns:3.2rem 1fr; overflow:hidden;
+  }
+  .test-n {
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+    font-size:.85rem; font-weight:600; color:var(--accent);
+    background:var(--surface-alt); border-right:1px solid var(--rule);
+    display:flex; justify-content:center; padding-top:1.15rem;
+  }
+  .test-body { padding:1.1rem 1.25rem; display:flex; flex-direction:column; gap:.7rem; }
+  .step { display:flex; flex-direction:column; gap:.25rem; }
+  .step-label {
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+    font-size:.68rem; letter-spacing:.12em; text-transform:uppercase;
+    color:var(--ink-soft);
+  }
+  .step.expect .step-label { color:var(--accent); }
+  .step.fail   .step-label { color:var(--wrong); }
+  .step.fail   p { color:var(--ink-soft); }
+
+  code, .path, pre {
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+  }
+  .path {
+    font-size:.85rem; background:var(--accent-soft); color:var(--accent);
+    padding:.12em .4em; border-radius:2px;
+  }
+  code { font-size:.88em; background:var(--surface-alt); padding:.1em .35em; border-radius:2px; }
+  pre {
+    background:var(--surface); border:1px solid var(--rule); border-radius:3px;
+    padding:1rem 1.15rem; overflow-x:auto; font-size:.85rem; line-height:1.55;
+    margin:0; color:var(--ink);
+  }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .callout {
+    border-left:3px solid var(--accent); background:var(--surface);
+    padding:1rem 1.2rem; display:flex; flex-direction:column; gap:.5rem;
+    max-width:42rem;
+  }
+  .callout.warn { border-left-color:var(--wrong); }
+
+  .scroller { overflow-x:auto; border:1px solid var(--rule); border-radius:3px; background:var(--surface); }
+  table { border-collapse:collapse; width:100%; font-size:.93rem; }
+  th,td { padding:.6rem .95rem; text-align:left; border-bottom:1px solid var(--rule); }
+  thead th {
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+    font-size:.68rem; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--ink-soft); background:var(--surface-alt); white-space:nowrap;
+  }
+  tbody tr:last-child td { border-bottom:none; }
+  td.r { text-align:right; font-family:"IBM Plex Mono",ui-monospace,monospace; font-variant-numeric:tabular-nums; white-space:nowrap; }
+
+  footer.closing {
+    border-top:1px solid var(--rule); padding-top:1.4rem;
+    font-size:.92rem; color:var(--ink-soft); max-width:40rem;
+  }
+  a { color:var(--accent); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+</style>
+
+<div class="page">
+
+  <header class="masthead">
+    <span class="eyebrow">Entorno de pruebas · Comisiones</span>
+    <h1>Protocolo de prueba: margen, analítica y mantenimiento</h1>
+    <p class="lead">Trece comprobaciones en orden. Cada una dice qué hacer, qué debe salir, y qué significa si no sale.</p>
+    <div class="meta">
+      <span>Rama staging</span>
+      <span>account_custom 18.0.1.19.0</span>
+      <span>custom_payroll 18.0.1.6.0</span>
+    </div>
+  </header>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">Antes de empezar</span>
+      <h2>Preparar el entorno</h2>
+    </div>
+    <div class="prose">
+      <p>El servidor de pruebas está apuntando a <code>main</code>, y todo lo nuevo está en <code>staging</code>. Hay que cambiarlo de rama una vez.</p>
+    </div>
+<pre>ssh odoo@54.198.146.146
+
+# 1. Copia de seguridad antes de nada
+sudo -u postgres pg_dump -Fc OV18_INTELLIDM \
+     -f /tmp/OV18_antes_margen_$(date +%F).dump
+ls -lh /tmp/OV18_antes_margen_*.dump
+
+# 2. Cambiar las dos carpetas a staging
+for m in account_custom custom_payroll; do
+  sudo -u odoo git -C /opt/odoo18/18.0/extra-addons/$m checkout staging
+  sudo -u odoo git -C /opt/odoo18/18.0/extra-addons/$m pull
+done
+
+# 3. Actualizar los dos en el mismo comando
+sudo service odoo18 stop
+sudo -u odoo /opt/odoo18/18.0/venv/bin/python /opt/odoo18/18.0/odoo/odoo-bin \
+  -c /opt/odoo18/config/odoo18.conf -d OV18_INTELLIDM \
+  -u account_custom,custom_payroll --stop-after-init --logfile=
+sudo service odoo18 start</pre>
+    <div class="callout warn">
+      <p><strong>La copia de seguridad no es una formalidad.</strong> La prueba 7 cambia la base de cálculo de 24 reglas y recalcula facturas: se puede deshacer, pero es mucho más rápido restaurar que reconstruir a mano.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">Bloque A</span>
+      <h2>El menú y la analítica que falta</h2>
+    </div>
+
+    <div class="tests">
+      <div class="test">
+        <div class="test-n">01</div>
+        <div class="test-body">
+          <h3>El menú aparece</h3>
+          <div class="step"><span class="step-label">Haz esto</span>
+            <p>Entra como administrador y ve a <span class="path">Empleados → Reportes</span>.</p></div>
+          <div class="step expect"><span class="step-label">Debes ver</span>
+            <p>Debajo de «Reporte de Comisiones», una entrada nueva: <strong>Mantenimiento de comisiones</strong>. Al abrirla, una lista de ocho operaciones con las cuatro primeras numeradas.</p></div>
+          <div class="step fail"><span class="step-label">Si no está</span>
+            <p>La actualización no cogió <code>account_custom</code>, o entraste con un usuario que no es Responsable de Nómina ni Administrador de Contabilidad.</p></div>
+        </div>
+      </div>
+
+      <div class="test">
+        <div class="test-n">02</div>
+        <div class="test-body">
+          <h3>Listar el hardware sin cuenta analítica</h3>
+          <div class="step"><span class="step-label">Haz esto</span>
+            <p>Elige <strong>1 · Listar el hardware sin cuenta analítica</strong> y pulsa Ejecutar.</p></div>
+          <div class="step expect"><span class="step-label">Debes ver</span>
+            <p>En la misma ventana, el número de facturas afectadas, cuántas de ellas ya tienen comisiones calculadas, y las de mayor importe con el nombre del cliente. Entre ellas debe salir <strong>FV2778</strong>, la del ZKTeco SpeedFace sin analítica.</p></div>
+          <div class="step fail"><span class="step-label">Si sale «todo en orden»</span>
+            <p>Significa que ninguna factura vende productos que comisionen por margen. Comprueba en un producto de hardware que su pestaña Comisiones tenga un concepto de «Utilidad».</p></div>
+        </div>
+      </div>
+
+      <div class="test">
+        <div class="test-n">03</div>
+        <div class="test-body">
+          <h3>Solo el hardware pasa a Borrador, y la factura no se mueve</h3>
+          <div class="step"><span class="step-label">Haz esto</span>
+            <p>Busca en la lista anterior una factura que mezcle conceptos —hardware junto a licenciamiento o instalación—. Ejecuta <strong>2 · Pasar esas comisiones a Borrador</strong>. Abre después esa factura.</p></div>
+          <div class="step expect"><span class="step-label">Debes ver</span>
+            <p>En la pestaña Comisiones, <strong>solo la línea del concepto de hardware</strong> en Borrador. Las de licenciamiento, instalación y soporte siguen <strong>sin tocarse</strong>: esos conceptos no dependen del proyecto y su importe es correcto.</p>
+            <p>Y arriba, la factura sigue en <strong>Publicado</strong>, con su CUFE y su conciliación intactos. El resultado del asistente termina diciendo «Ninguna factura ha cambiado de estado».</p></div>
+          <div class="step fail"><span class="step-label">Si la factura cambió de estado</span>
+            <p>Para y avísame. No debe pasar: la acción no toca facturas. Igual si se movió la comisión de un concepto que no es hardware.</p></div>
+        </div>
+      </div>
+
+      <div class="test">
+        <div class="test-n">04</div>
+        <div class="test-body">
+          <h3>Una comisión en Borrador no entra en nómina</h3>
+          <div class="step"><span class="step-label">Haz esto</span>
+            <p>Busca en el Reporte de Comisiones una en Borrador que tenga <strong>Fecha de Pago</strong>. Crea un recibo de nómina de ese empleado para un periodo que incluya esa fecha y pulsa <em>Calcular hoja</em>.</p></div>
+          <div class="step expect"><span class="step-label">Debes ver</span>
+            <p>Que esa comisión <strong>no</strong> se suma al concepto de comisiones del recibo, y que la comisión no queda enganchada a ese recibo.</p></div>
+          <div class="step fail"><span class="step-label">Si sí se suma</span>
+            <p><code>custom_payroll</code> no se actualizó. Es la comprobación más importante del bloque: sin ella, marcar como Borrador no protege de nada.</p></div>
+        </div>
+      </div>
+
+      <div class="test">
+        <div class="test-n">05</div>
+        <div class="test-body">
+          <h3>Asignar la analítica sin tocar la factura</h3>
+          <div class="step"><span class="step-label">Haz esto</span>
+            <p>Ve a <span class="path">Contabilidad → Contabilidad → Apuntes contables</span>, filtra por esa factura, selecciona sus líneas de producto y asigna el proyecto en la columna Analítica.</p></div>
+          <div class="step expect"><span class="step-label">Debes ver</span>
+            <p>Que deja guardarlo con la factura contabilizada, sin pedir pasarla a borrador. Al volver a la factura, la columna Analítica ya trae el proyecto.</p></div>
+          <div class="step fail"><span class="step-label">Si no deja</span>
+            <p>Revisa que estés en la lista de apuntes y no en la factura, y que la columna Analítica esté activada en el selector de columnas.</p></div>
+        </div>
+      </div>
+
+      <div class="test">
+        <div class="test-n">06</div>
+        <div class="test-body">
+          <h3>La misma acción, ahora al revés</h3>
+          <div class="step"><span class="step-label">Haz esto</span>
+            <p>Vuelve a ejecutar <strong>2 · Pasar esas comisiones a Borrador</strong>.</p></div>
+          <div class="step expect"><span class="step-label">Debes ver</span>
+            <p>Que informa de «<span class="num">1</span> factura(s) que ya la tienen puesta se han recalculado», con el importe antes y después. Esa comisión sale de Borrador y vuelve a su estado normal.</p></div>
+          <div class="step fail"><span class="step-label">Si no la recalcula</span>
+            <p>Comprueba que <em>todas</em> las líneas de producto de esa factura tengan analítica, no solo la de hardware.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">Bloque B</span>
+      <h2>El cálculo sobre el margen</h2>
+    </div>
+
+    <div class="tests">
+      <div class="test">
+        <div class="test-n">07</div>
+        <div class="test-body">
+          <h3>Cambiar la base a margen</h3>
+          <div class="step"><span class="step-label">Haz esto</span>
+            <p>Antes de nada, abre <strong>FAC3601</strong> y anota la comisión de hardware de Genesis Carolina. Luego ejecuta <strong>3 · Calcular los conceptos de Utilidad sobre el margen</strong>.</p></div>
+          <div class="step expect"><span class="step-label">Debes ver</span>
+            <p>«24 regla(s) de producto pasan a calcular sobre el margen», el número de facturas recalculadas, y la lista de importes que cambian. En FAC3601, la base del hardware pasa de <span class="num">86.465.516,34</span> a <span class="num">41.183.456,18</span>, y la comisión al 7 % de <span class="num">6.052.586</span> a <span class="num">2.882.842</span>.</p></div>
+          <div class="step fail"><span class="step-label">Si dice que no había nada que cambiar</span>
+            <p>Ya se ejecutó antes. No es un error: la acción es repetible y la segunda vez no encuentra reglas pendientes.</p></div>
+        </div>
+      </div>
+
+      <div class="test">
+        <div class="test-n">08</div>
+        <div class="test-body">
+          <h3>La comprobación que lo valida todo</h3>
+          <div class="step"><span class="step-label">Haz esto</span>
+            <p>En FAC3601, suma las bases de comisión de las tres líneas de hardware. Abre después la cuenta analítica <em>CardioInfantil FAC3601</em> y mira el botón <strong>Margen bruto</strong>.</p></div>
+          <div class="step expect"><span class="step-label">Debes ver</span>
+            <p>Que las dos cifras coinciden: <span class="num">41.183.456,18</span>. Esta es la prueba de que el reparto de la inversión entre las líneas está bien hecho.</p></div>
+          <div class="step fail"><span class="step-label">Si no coinciden</span>
+            <p>Casi siempre es una línea de la factura sin analítica, o una factura de proveedor del proyecto a la que le falta la cuenta. Avísame con las dos cifras.</p></div>
+        </div>
+      </div>
+
+      <div class="test">
+        <div class="test-n">09</div>
+        <div class="test-body">
+          <h3>El tramo que ya no encaja</h3>
+          <div class="step"><span class="step-label">Haz esto</span>
+            <p>Ejecuta <strong>4 · Revisar el tramo de utilidad elegido</strong>.</p></div>
+          <div class="step expect"><span class="step-label">Debes ver</span>
+            <p>FAC3601 señalada: tiene elegido «Hardware Utilidad 50-100M» con una base de <span class="num">41.183.456,18</span>, y le correspondería <strong>«Hardware Utilidad 20-50M»</strong>. La acción no cambia nada, solo lo dice.</p></div>
+          <div class="step fail"><span class="step-label">Si avisa de reglas pendientes</span>
+            <p>Es que la prueba 07 no llegó a ejecutarse. Hazla antes: si no, compara el tramo contra una base que todavía no es el margen.</p></div>
+        </div>
+      </div>
+
+      <div class="test">
+        <div class="test-n">10</div>
+        <div class="test-body">
+          <h3>Corregir el tramo a mano</h3>
+          <div class="step"><span class="step-label">Haz esto</span>
+            <p>En FAC3601, pestaña Comisiones, cambia el parámetro de Genesis Carolina a «Hardware Utilidad 20-50M» y pulsa <em>Compute</em>.</p></div>
+          <div class="step expect"><span class="step-label">Debes ver</span>
+            <p>La comisión recalculada con el porcentaje de ese tramo, sobre la misma base de <span class="num">41.183.456,18</span>. Al volver a ejecutar la prueba 09, FAC3601 ya no aparece.</p></div>
+          <div class="step fail"><span class="step-label">Si el parámetro no aparece</span>
+            <p>Ese tramo no está dado de alta como regla del producto. Se añade en la ficha del producto, pestaña Comisiones.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">Bloque C</span>
+      <h2>Que no vuelva a pasar</h2>
+    </div>
+
+    <div class="tests">
+      <div class="test">
+        <div class="test-n">11</div>
+        <div class="test-body">
+          <h3>Poner la analítica obligatoria</h3>
+          <div class="step"><span class="step-label">Haz esto</span>
+            <p>Ve a <span class="path">Contabilidad → Configuración → Planes analíticos → Proyecto</span>, pestaña <strong>Aplicabilidad</strong>, y añade una línea: dominio <em>Factura</em>, prefijos de cuenta <code>41359501,41359502,41359503</code>, aplicabilidad <strong>Obligatoria</strong>.</p></div>
+          <div class="step expect"><span class="step-label">Debes ver</span>
+            <p>Que se guarda sin protestar. Es configuración del propio Odoo, no hay que desplegar nada.</p></div>
+          <div class="step fail"><span class="step-label">Si no ves la pestaña</span>
+            <p>Hay que activar el modo desarrollador, o el plan se llama distinto en ese servidor.</p></div>
+        </div>
+      </div>
+
+      <div class="test">
+        <div class="test-n">12</div>
+        <div class="test-body">
+          <h3>El validador bloquea de verdad</h3>
+          <div class="step"><span class="step-label">Haz esto</span>
+            <p>Crea una factura de cliente en borrador con una línea de un producto de hardware, <strong>sin</strong> poner analítica, y pulsa Confirmar.</p></div>
+          <div class="step expect"><span class="step-label">Debes ver</span>
+            <p>Que <strong>no deja contabilizarla</strong>: «Una o más líneas requieren una distribución analítica del 100%». Pon la analítica y confirma otra vez: ahora sí contabiliza.</p></div>
+          <div class="step fail"><span class="step-label">Si contabiliza igual</span>
+            <p>La cuenta de ingresos de ese producto no empieza por ninguno de los tres prefijos. Mírala en la línea de la factura, columna Cuenta, y añade el prefijo que falte.</p></div>
+        </div>
+      </div>
+
+      <div class="test">
+        <div class="test-n">13</div>
+        <div class="test-body">
+          <h3>Que la facturación normal siga funcionando</h3>
+          <div class="step"><span class="step-label">Haz esto</span>
+            <p>Crea y confirma una factura de <strong>servicios</strong>: licenciamiento, instalación, soporte. Sin analítica.</p></div>
+          <div class="step expect"><span class="step-label">Debes ver</span>
+            <p>Que se contabiliza con normalidad. La obligación es solo para las cuentas de venta de equipos.</p></div>
+          <div class="step fail"><span class="step-label">Si también la bloquea</span>
+            <p>El prefijo que pusiste es demasiado corto y está atrapando otras cuentas. Con <code>4135</code> a secas caerían todas las ventas; por eso van los tres códigos completos.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">Si algo sale mal</span>
+      <h2>Cómo deshacer cada cosa</h2>
+    </div>
+    <div class="scroller">
+      <table>
+        <thead><tr><th>Lo que hiciste</th><th>Cómo se deshace</th></tr></thead>
+        <tbody>
+          <tr><td>Comisiones a Borrador</td><td>Poner la analítica y volver a lanzar la acción, o pulsar Compute en la factura.</td></tr>
+          <tr><td>Base a margen (24 reglas)</td><td>En cada producto, pestaña Comisiones, devolver «Base de cálculo» a <em>Base</em>, y recalcular.</td></tr>
+          <tr><td>Analítica obligatoria</td><td>Borrar la línea de Aplicabilidad, o ponerla en <em>Opcional</em>. Efecto inmediato.</td></tr>
+          <tr><td>Analítica asignada a una factura</td><td>Vaciar la columna en Apuntes contables. Odoo rehace sus apuntes analíticos solo.</td></tr>
+          <tr><td>Todo a la vez</td><td>Restaurar el <code>.dump</code> del paso previo.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <p><strong>Lo único que no se deshace solo</strong> son los importes de comisión que se movieron al recalcular: vuelven a su valor anterior únicamente si además se devuelven las reglas a «Base». Por eso conviene anotar los importes de FAC3601 antes de la prueba 07.</p>
+    </div>
+  </section>
+
+  <footer class="closing">
+    <p>Cada operación deja además el detalle completo en el registro del servidor, con cada importe que se movió y su valor anterior: <code>sudo journalctl -u odoo18 -n 300 --no-pager | grep account_custom</code>. Si alguna prueba no da lo que dice aquí, pásame la salida de ese comando junto con el número de prueba.</p>
+  </footer>
+
+</div>

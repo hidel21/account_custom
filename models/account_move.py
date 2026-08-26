@@ -20,12 +20,12 @@ class AccountMove(models.Model):
     _inherit = "account.move"
 
     # Se renombra para que la barra de estado de la factura hable igual que
-    # la columna de sus líneas: dejar "Calculada" arriba y "Por Liquidar"
+    # la columna de sus líneas: dejar "Calculada" arriba y "Por Cobrar"
     # abajo se lee como si fueran cosas distintas.
     commission_state = fields.Selection(
         selection=[
             ("draft", "Borrador"),
-            ("calculated", "Por Liquidar"),
+            ("calculated", "Por Cobrar"),
             ("paid", "Liquidada"),
         ],
         string="Estado Comisión",
@@ -288,23 +288,444 @@ class AccountMove(models.Model):
         }
 
     @api.model
-    def _cron_recompute_commissions(self, limit=None, only_missing_detail=True):
-        """Recalcula comisiones en lote. Pensada para lanzarse a mano.
+    def _cron_draft_commissions_missing_analytic(self, pattern="utilidad"):
+        """Devuelve a Borrador las comisiones que todavía no se pueden calcular.
 
-        Por defecto solo toca las facturas cuya comisión está calculada pero
-        **no tiene desglose**, que son las anteriores a este módulo: es la
-        puesta al día, no un recálculo general. Con
-        ``only_missing_detail=False`` recalcula todas las calculadas.
+        Una comisión de hardware calculada sobre una línea sin cuenta analítica
+        no está mal por poco: está calculada sobre la venta entera, como si el
+        proyecto no hubiera costado nada. Dejarla como cobrable es lo
+        peligroso, porque nada la distingue de una correcta y acaba liquidándose.
 
-        Nunca toca una factura con alguna comisión ya **pagada**: cambiarle el
-        importe falsearía la nómina en la que se liquidó.
+        **Solo se mueve la comisión de quien cobra por un concepto de margen.**
+        En la misma factura suele haber conceptos que no dependen de la
+        analítica —licenciamiento, instalación, soporte—, y esos salen bien sin
+        proyecto: mandarlos a Borrador sería frenarle la comisión a un comercial
+        por un dato que no le afecta.
 
-        Ojo: recalcular aplica las tarifas *actuales* del producto, así que un
-        importe antiguo puede moverse. Por eso se registra en el log cada
-        cambio, con el importe anterior y el nuevo.
+        **Las facturas no se tocan.** Siguen contabilizadas, conciliadas y con su
+        numeración electrónica intacta; lo único que vuelve a Borrador es la
+        comisión, que es un cálculo interno y se rehace pulsando Compute.
+
+        La acción funciona en los dos sentidos, así que se lanza antes y después
+        de corregir la analítica:
+
+        * factura **sin** analítica y comisión calculada → la comisión pasa a
+          **Borrador**;
+        * factura **con** la analítica ya puesta y comisión en Borrador → se
+          **recalcula** y vuelve a su estado normal, ya con la base correcta.
+
+        Nunca toca una comisión liquidada ni cerrada: ese dinero ya salió y
+        rehacer el cálculo solo serviría para descuadrar la nómina donde se pagó.
         """
+        Parameter = self.env["commission.parameter"]
+        Rule = self.env["product.commission.line"]
+
+        concepts = Parameter._margin_concepts(pattern)
+        rules = Rule.search([("parameter_id", "in", concepts.ids)])
+        templates = rules.product_tmpl_id
+        if not templates:
+            _logger.info(
+                "account_custom: ningún producto comisiona por utilidad ni por "
+                "margen. No hay nada que hacer."
+            )
+            return {"drafted": 0, "recomputed": 0}
+
+        MoveLine = self.env["account.move.line"]
+        vendidas = MoveLine.search(
+            [
+                ("display_type", "=", "product"),
+                ("product_id.product_tmpl_id", "in", templates.ids),
+                ("move_id.move_type", "=", "out_invoice"),
+                ("move_id.state", "=", "posted"),
+            ]
+        )
+        sin_analitica = vendidas.filtered(lambda l: not l.analytic_distribution)
+        con_problema = sin_analitica.mapped("move_id")
+        resueltas = vendidas.mapped("move_id") - con_problema
+
+        # Solo se toca la comisión de quien cobra por un concepto que necesita
+        # el margen. En una misma factura conviven conceptos que no dependen de
+        # la analítica —licenciamiento, instalación, soporte—: esos se calculan
+        # bien sin proyecto y mandarlos a Borrador sería castigar a un comercial
+        # por un dato que no afecta a su comisión.
+        def cobra_por_margen(line):
+            return bool(line.params_ids & concepts) or any(
+                d.application_method == "margin" for d in line.detail_ids
+            )
+
+        # --- Ida: las que no se pueden calcular todavía ---
+        drafted = []
+        for move in con_problema:
+            lineas = move.commission_line_ids.filtered(
+                lambda l: l.state in ("calculated", "client_paid") and cobra_por_margen(l)
+            )
+            if not lineas:
+                continue
+            drafted.append((move.name, len(lineas), sum(lineas.mapped("commission_amount"))))
+            lineas.write({"state": "draft"})
+
+        # --- Reparación: las que nunca debieron ir a Borrador ---
+        # La primera versión de esta acción mandaba a Borrador todas las
+        # comisiones de la factura, también las de licenciamiento, instalación
+        # o soporte, que no dependen de la analítica. Devolverlas es cosa suya:
+        # quien las movió tiene que saber traerlas de vuelta, o se quedan
+        # frenadas para siempre sin que nadie sepa por qué.
+        #
+        # Se reconocen porque están en Borrador, no cobran por margen y ya
+        # tenían un cálculo hecho. Una comisión que nunca se calculó no tiene
+        # importe ni desglose, y esa sí se queda donde está.
+        repaired = []
+        for move in vendidas.mapped("move_id"):
+            sobrantes = move.commission_line_ids.filtered(
+                lambda l: l.state == "draft"
+                and not cobra_por_margen(l)
+                and (l.detail_ids or l.commission_amount)
+            )
+            if not sobrantes:
+                continue
+            repaired.append((move.name, len(sobrantes)))
+            # Se escribe «calculada» y el propio módulo de nómina la lleva
+            # desde ahí a donde corresponda según las fechas que tenga.
+            sobrantes.write({"state": "calculated"})
+
+        # --- Vuelta: las que ya tienen la analítica y esperan recálculo ---
+        recomputed, failed = [], 0
+        for move in resueltas:
+            lineas = move.commission_line_ids.filtered(
+                lambda l: l.state == "draft" and cobra_por_margen(l)
+            )
+            if not lineas:
+                continue
+            antes = sum(lineas.mapped("commission_amount"))
+            try:
+                with self.env.cr.savepoint():
+                    move.compute_commision_invoice()
+            except Exception as err:  # noqa: BLE001 - se registra y se sigue
+                failed += 1
+                _logger.warning(
+                    "account_custom: %s tiene la analítica puesta pero no se "
+                    "pudo recalcular: %s",
+                    move.name,
+                    err,
+                )
+                continue
+            recomputed.append(
+                (move.name, antes, sum(move.commission_line_ids.mapped("commission_amount")))
+            )
+
+        _logger.info(
+            "account_custom: comisiones a borrador — %s factura(s) con hardware "
+            "sin analítica dejan su comisión en Borrador; %s factura(s) ya "
+            "corregidas se han recalculado; %s comisión(es) que no cobran por "
+            "margen se han sacado de Borrador; %s no se pudieron recalcular. "
+            "Las facturas no se han tocado.",
+            len(drafted),
+            len(recomputed),
+            sum(n for _, n in repaired),
+            failed,
+        )
+        for name, cuantas in repaired:
+            _logger.info(
+                "account_custom: %s — %s comisión(es) devueltas de Borrador: no "
+                "cobran por margen, así que la analítica no les afecta.",
+                name,
+                cuantas,
+            )
+        for name, cuantas, importe in drafted:
+            _logger.warning(
+                "account_custom: %s — %s comisión(es) a Borrador (%.2f sin "
+                "validar hasta que se ponga la cuenta analítica).",
+                name,
+                cuantas,
+                importe,
+            )
+        for name, antes, despues in recomputed:
+            _logger.warning(
+                "account_custom: %s — recalculada tras poner la analítica: "
+                "%.2f → %.2f",
+                name,
+                antes,
+                despues,
+            )
+
+        return {
+            "drafted": len(drafted),
+            "recomputed": len(recomputed),
+            "repaired": sum(n for _, n in repaired),
+            "failed": failed,
+            "detalle_borrador": drafted,
+            "detalle_recalculo": recomputed,
+            "detalle_reparadas": repaired,
+        }
+
+    def _cron_review_missing_analytic(self, pattern="utilidad"):
+        """Lista las facturas con hardware al que le falta la cuenta analítica.
+
+        Sin cuenta analítica no hay proyecto al que imputar los costes, así que
+        no hay nada que restar y el margen acaba siendo igual a lo facturado:
+        la comisión sale más alta de lo que toca y nadie lo nota, porque el
+        número que aparece es perfectamente plausible.
+
+        **No cambia nada y no pasa ninguna factura a borrador.** No hace falta:
+        la cuenta analítica se puede escribir en una factura ya contabilizada,
+        y Odoo genera solos sus apuntes analíticos. Devolver a borrador una
+        factura contabilizada rompería su conciliación con los pagos y su
+        numeración electrónica, que es un precio altísimo por un dato que se
+        puede corregir sin tocar nada de eso.
+
+        Marca aparte las que ya tienen comisiones calculadas: esas, además de
+        la analítica, hay que recalcularlas.
+        """
+        Parameter = self.env["commission.parameter"]
+        Rule = self.env["product.commission.line"]
+
+        concepts = Parameter._margin_concepts(pattern)
+        rules = Rule.search([("parameter_id", "in", concepts.ids)])
+        templates = rules.product_tmpl_id
+        if not templates:
+            _logger.info(
+                "account_custom: ningún producto comisiona por utilidad ni por "
+                "margen. No hay nada que revisar."
+            )
+            return []
+
+        lines = self.env["account.move.line"].search(
+            [
+                ("display_type", "=", "product"),
+                ("product_id.product_tmpl_id", "in", templates.ids),
+                ("move_id.move_type", "=", "out_invoice"),
+                ("move_id.state", "=", "posted"),
+                ("analytic_distribution", "=", False),
+            ]
+        )
+        if not lines:
+            _logger.info(
+                "account_custom: todas las líneas de productos que comisionan "
+                "por margen tienen cuenta analítica. Nada que corregir."
+            )
+            return []
+
+        pendientes = []
+        for move in lines.mapped("move_id").sorted("invoice_date"):
+            suyas = lines.filtered(lambda l, m=move: l.move_id == m)
+            pendientes.append(
+                {
+                    "factura": move.name,
+                    "fecha": move.invoice_date,
+                    "cliente": move.partner_id.name,
+                    "lineas": len(suyas),
+                    "importe": sum(suyas.mapped("price_subtotal")),
+                    "con_comisiones": bool(move.commission_line_ids),
+                }
+            )
+
+        urgentes = [p for p in pendientes if p["con_comisiones"]]
+        _logger.info(
+            "account_custom: analítica pendiente — %s factura(s) con %s línea(s) "
+            "de productos que comisionan por margen y sin cuenta analítica. "
+            "De ellas, %s ya tienen comisiones calculadas y habrá que "
+            "recalcularlas después de corregir.",
+            len(pendientes),
+            len(lines),
+            len(urgentes),
+        )
+        for p in pendientes:
+            _logger.warning(
+                "account_custom: %s (%s, %s) — %s línea(s) sin analítica por "
+                "%.2f.%s",
+                p["factura"],
+                p["fecha"],
+                p["cliente"] or "?",
+                p["lineas"],
+                p["importe"],
+                " YA TIENE COMISIONES CALCULADAS." if p["con_comisiones"] else "",
+            )
+        return pendientes
+
+    def _cron_review_utility_bracket(self, pattern="utilidad"):
+        """Lista las comisiones cuyo tramo de utilidad ya no encaja con su base.
+
+        Los conceptos van por tramos —«Hardware Utilidad 20-50M», «50-100M»— y
+        el tramo lo elige a mano quien calcula la comisión, en la pestaña
+        Comisiones de la factura. Mientras la base era lo facturado, se elegía
+        mirando la facturación; ahora que la base es el margen, el tramo que
+        corresponde puede ser otro: un proyecto que factura 86 millones con 41
+        de utilidad deja de estar en «50-100M» y pasa a «20-50M».
+
+        Esto **no cambia nada**: solo mira e informa, porque elegir el tramo es
+        una decisión de negocio y depende de acuerdos que no están en el
+        sistema. Conviene lanzarla **después** de «calcular los conceptos de
+        Utilidad sobre el margen», que es cuando las bases ya son márgenes.
+
+        El tramo se lee del propio nombre del concepto: «20-50M» son veinte a
+        cincuenta millones, «100M+» de cien en adelante. Un concepto cuyo
+        nombre no lleve tramo se ignora, no se adivina.
+        """
+        Parameter = self.env["commission.parameter"]
+        concepts = Parameter._margin_concepts(pattern)
+
+        tramos = {c.id: c._utility_range() for c in concepts if c._utility_range()}
+        if not tramos:
+            _logger.warning(
+                "account_custom: ningún concepto de «%s» lleva un tramo en el "
+                "nombre. No hay nada que revisar.",
+                pattern,
+            )
+            return []
+
+        pendientes = self.env["product.commission.line"].search_count(
+            [
+                ("parameter_id", "in", list(tramos)),
+                ("application_method", "!=", "margin"),
+            ]
+        )
+        if pendientes:
+            _logger.warning(
+                "account_custom: %s regla(s) de tramo siguen calculando sobre "
+                "lo facturado. Lance antes «Comisiones: calcular los conceptos "
+                "de Utilidad sobre el margen» o esta revisión comparará el "
+                "tramo contra una base que no es el margen.",
+                pendientes,
+            )
+
+        Detail = self.env["invoice.commission.detail"]
+        detalles = Detail.search([("parameter_id", "in", list(tramos))])
+
+        # La base que decide el tramo es la del proyecto, no la de una línea
+        # suelta: se suman las del mismo concepto dentro de cada factura.
+        acumulado = {}
+        for det in detalles:
+            clave = (det.invoice_id, det.employee_id, det.parameter_id)
+            acumulado[clave] = acumulado.get(clave, 0.0) + det.base_amount
+
+        descuadres = []
+        for (move, employee, concept), base in acumulado.items():
+            desde, hasta = tramos[concept.id]
+            if desde <= base < hasta:
+                continue
+            encaja = Parameter._range_for_amount(base, concepts)
+            corresponde = [encaja.name] if encaja else []
+            descuadres.append(
+                (
+                    move.name,
+                    employee.name,
+                    concept.name,
+                    base,
+                    corresponde[0] if corresponde else "ningún tramo configurado",
+                )
+            )
+
+        descuadres.sort(key=lambda d: -d[3])
+        _logger.info(
+            "account_custom: revisión de tramos — %s comisión(es) con tramo de "
+            "utilidad revisadas, %s con el tramo descuadrado.",
+            len(acumulado),
+            len(descuadres),
+        )
+        for name, employee, concept, base, corresponde in descuadres:
+            _logger.warning(
+                "account_custom: %s — %s tiene «%s» con base %.2f; le "
+                "correspondería «%s».",
+                name,
+                employee or "?",
+                concept,
+                base,
+                corresponde,
+            )
+        return descuadres
+
+    def write(self, vals):
+        """Se salta la escritura del estado de comisión cuando no cambia nada.
+
+        El cálculo del módulo original termina con
+        ``self.commission_state = 'calculated'`` en cada factura, y casi
+        siempre le está escribiendo el valor que ya tenía. Parece inofensivo,
+        pero un ``write`` sobre ``account.move`` arrastra la cadena entera de
+        módulos que extienden la factura —facturación electrónica DIAN,
+        suscripciones, compras, el módulo venezolano— y el recálculo de sus
+        líneas dinámicas: unos 120 ms cada vez.
+
+        Medido en el recálculo en lote: de los 39 segundos que tardaban 277
+        facturas, la mitad se iba en reescribir un dato que no cambiaba.
+
+        La guarda es deliberadamente estrecha: solo cuando lo único que se
+        escribe es el estado de comisión y ya vale eso. Cualquier otra
+        escritura pasa intacta.
+        """
+        if list(vals) == ["commission_state"] and all(
+            move.commission_state == vals["commission_state"] for move in self
+        ):
+            return True
+        return super().write(vals)
+
+    def _cron_apply_margin_base(self, pattern="utilidad", recompute=True):
+        """Pone en «Margen del Proyecto» las reglas cuyo concepto habla de utilidad.
+
+        Los conceptos ya se llamaban por la utilidad —«Hardware Utilidad
+        50-100M»— pero las reglas los aplicaban sobre lo facturado, así que la
+        comisión salía sobre los ingresos y no sobre la ganancia. Esto las
+        alinea con su propio nombre.
+
+        Se lanza **a mano** y no pasa nada por lanzarla dos veces: la segunda no
+        encuentra ninguna regla que cambiar y se limita a decirlo. Tampoco es un
+        candado: si mañana alguien decide que un producto vuelve a comisionar
+        sobre la facturación, lo cambia en la ficha y esta acción no lo va a
+        deshacer sola.
+
+        Después recalcula **solo** las facturas que venden esos productos, y
+        nunca una que tenga alguna comisión ya liquidada, porque cambiarle el
+        importe falsearía la nómina en la que se pagó. Cada importe que se mueve
+        queda en el log con su valor anterior. Con ``recompute=False`` cambia
+        las reglas y no toca ninguna factura.
+        """
+        Parameter = self.env["commission.parameter"]
+        Rule = self.env["product.commission.line"]
+
+        concepts = Parameter._margin_concepts(pattern)
+        if not concepts:
+            _logger.warning(
+                "account_custom: ningún concepto de comisión contiene «%s». "
+                "No se ha cambiado nada.",
+                pattern,
+            )
+            return {"rules": 0, "processed": 0, "changes": []}
+
+        rules = Rule.search(
+            [
+                ("parameter_id", "in", concepts.ids),
+                ("application_method", "!=", "margin"),
+            ]
+        )
+        if not rules:
+            _logger.info(
+                "account_custom: las %s regla(s) de los conceptos «%s» ya "
+                "calculan sobre el margen. No había nada que cambiar.",
+                Rule.search_count([("parameter_id", "in", concepts.ids)]),
+                pattern,
+            )
+            return {"rules": 0, "processed": 0, "changes": []}
+
+        templates = rules.product_tmpl_id
+        _logger.info(
+            "account_custom: %s regla(s) de %s producto(s) pasan a calcular "
+            "sobre el margen del proyecto. Conceptos: %s.",
+            len(rules),
+            len(templates),
+            ", ".join(sorted(concepts.mapped("name"))),
+        )
+        rules.write({"application_method": "margin"})
+
+        if not recompute:
+            return {"rules": len(rules), "processed": 0, "changes": []}
+
+        # Solo las facturas que venden esos productos: recalcular el resto
+        # movería importes por motivos que no tienen que ver con este cambio.
         candidates = self.search(
-            [("state", "=", "posted"), ("commission_state", "=", "calculated")],
+            [
+                ("state", "=", "posted"),
+                ("commission_state", "=", "calculated"),
+                ("invoice_line_ids.product_id.product_tmpl_id", "in", templates.ids),
+            ],
             order="invoice_date asc, id asc",
         )
 
@@ -314,7 +735,115 @@ class AccountMove(models.Model):
             lines = move.commission_line_ids
             if not lines:
                 continue
-            if any(line.state == "paid" for line in lines):
+            if any(line.state in ("paid", "closed") for line in lines):
+                skipped_paid += 1
+                continue
+
+            before = {line.id: line.commission_amount for line in lines}
+            try:
+                # Un savepoint por factura: si una falla, el lote continúa.
+                with self.env.cr.savepoint():
+                    move.compute_commision_invoice()
+            except Exception as err:  # noqa: BLE001 - se registra y se sigue
+                failed += 1
+                _logger.warning(
+                    "account_custom: no se pudo recalcular %s: %s", move.name, err
+                )
+                continue
+
+            processed += 1
+            for line in move.commission_line_ids:
+                previous = before.get(line.id)
+                if previous is None:
+                    continue
+                if (
+                    move.currency_id.compare_amounts(line.commission_amount, previous)
+                    != 0
+                ):
+                    changes.append(
+                        (
+                            move.name,
+                            line.employee_id.name,
+                            previous,
+                            line.commission_amount,
+                        )
+                    )
+
+        _logger.info(
+            "account_custom: base por margen — %s regla(s) cambiadas, "
+            "%s factura(s) recalculadas, %s omitidas por tener comisiones "
+            "liquidadas, %s con error, %s importes modificados.",
+            len(rules),
+            processed,
+            skipped_paid,
+            failed,
+            len(changes),
+        )
+        for name, employee, previous, current in changes:
+            _logger.warning(
+                "account_custom: %s — %s: %s → %s",
+                name,
+                employee or "?",
+                previous,
+                current,
+            )
+
+        return {
+            "rules": len(rules),
+            "processed": processed,
+            "skipped_paid": skipped_paid,
+            "failed": failed,
+            "changes": changes,
+        }
+
+    def _cron_recompute_commissions(
+        self, limit=None, only_missing_detail=False, guardar_analitica=True
+    ):
+        """El proceso maestro: recalcula todo y deja cada comisión en su sitio.
+
+        Es la operación de cabecera, la que se usa cuando algo cambió en la
+        facturación —se corrige una factura, se anula, llega documentación nueva
+        de un proveedor y cambia la analítica del proyecto— y hay que poner las
+        comisiones al día sin ir mirando una por una qué hace falta.
+
+        Hace dos cosas seguidas, y en este orden por un motivo concreto:
+
+        1. **Recalcula** las comisiones de todas las facturas contabilizadas.
+        2. **Aplica la guarda de la analítica**: manda a Borrador lo que cobra
+           sobre el margen y todavía no tiene proyecto, y saca de Borrador lo
+           que sí se puede calcular.
+
+        El orden importa porque el cálculo del módulo original escribe
+        ``state = 'calculated'`` en todas las líneas de la factura. Si la guarda
+        fuese antes, el recálculo se la comería y las comisiones sin analítica
+        volverían a parecer buenas.
+
+        **Alcance**: todos los estados menos Liquidada y Cerrada. Una factura
+        con alguna comisión ya liquidada se salta entera —cambiarle el importe
+        falsearía la nómina en la que se pagó— y se informa de cuántas fueron.
+
+        Ojo: recalcular aplica las tarifas *actuales* del producto, así que un
+        importe antiguo puede moverse. Por eso queda en el log cada cambio, con
+        el importe anterior y el nuevo.
+
+        Los dos parámetros son para casos sueltos:
+        ``only_missing_detail=True`` acota a las que no tienen desglose, y
+        ``guardar_analitica=False`` recalcula sin tocar estados.
+        """
+        candidates = self.search(
+            [("state", "=", "posted"), ("commission_line_ids", "!=", False)],
+            order="invoice_date asc, id asc",
+        )
+
+        skipped_paid = processed = failed = 0
+        changes = []
+        for move in candidates:
+            lines = move.commission_line_ids
+            if not lines:
+                continue
+            # Liquidada y Cerrada son las dos únicas exclusiones: ese dinero
+            # ya salió y su importe no se puede mover.
+            if any(line.state in ("paid", "closed") for line in lines):
                 skipped_paid += 1
                 continue
             if only_missing_detail and lines.detail_ids:
@@ -353,14 +882,24 @@ class AccountMove(models.Model):
             if limit and processed >= limit:
                 break
 
+        # La guarda va DESPUÉS del recálculo: el cálculo del módulo original
+        # deja todas las líneas en «calculada», así que es aquí donde se decide
+        # qué se queda frenado por falta de analítica y qué se suelta.
+        guarda = {}
+        if guardar_analitica:
+            guarda = self._cron_draft_commissions_missing_analytic()
+
         _logger.info(
             "account_custom: recálculo en lote — %s facturas recalculadas, "
-            "%s omitidas por tener comisiones pagadas, %s con error, "
-            "%s importes modificados.",
+            "%s omitidas por tener comisiones liquidadas o cerradas, %s con "
+            "error, %s importes modificados. Guarda de analítica: %s factura(s) "
+            "a Borrador, %s comisión(es) devueltas.",
             processed,
             skipped_paid,
             failed,
             len(changes),
+            guarda.get("drafted", 0),
+            guarda.get("repaired", 0),
         )
         for name, employee, previous, current in changes:
             _logger.warning(
@@ -376,6 +915,7 @@ class AccountMove(models.Model):
             "skipped_paid": skipped_paid,
             "failed": failed,
             "changes": changes,
+            "guarda": guarda,
         }
 
     # ------------------------------------------------------------------

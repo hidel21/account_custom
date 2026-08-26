@@ -1,4 +1,6 @@
-from odoo import fields, models
+import re
+
+from odoo import api, fields, models
 
 # Conceptos de comisión. Se definen aquí porque los referencian tanto
 # commission.parameter como invoice.commission.detail.
@@ -79,3 +81,59 @@ class CommissionParameter(models.Model):
         if self.year_to and year > self.year_to:
             return False
         return True
+
+    # ------------------------------------------------------------------
+    # Conceptos que se cobran sobre el margen, y su tramo
+    # ------------------------------------------------------------------
+    # Estas dos preguntas se hacen desde tres sitios —el aviso de la comisión,
+    # la acción que revisa los tramos y la que manda a Borrador—, así que la
+    # respuesta vive aquí, en el concepto, en lugar de repetida en cada uno. Si
+    # mañana cambia la forma de nombrar los tramos, se toca un solo sitio.
+
+    @api.model
+    def _margin_concepts(self, pattern="utilidad"):
+        """Conceptos cuya comisión debe salir del margen del proyecto.
+
+        Se reconocen por el nombre —los tramos se llaman «Hardware Utilidad
+        …»— y también por estar ya en uso en una regla configurada como
+        margen, que es lo que los identifica si alguien renombra el concepto
+        pero mantiene el cálculo.
+        """
+        por_nombre = self.search([("name", "ilike", pattern)])
+        por_regla = (
+            self.env["product.commission.line"]
+            .search([("application_method", "=", "margin")])
+            .parameter_id
+        )
+        return por_nombre | por_regla
+
+    def _utility_range(self):
+        """El tramo de utilidad que el concepto lleva en su propio nombre.
+
+        «Hardware Utilidad 20-50M» son veinte a cincuenta millones y «100M+» de
+        cien en adelante. Un concepto sin tramo en el nombre devuelve ``None``:
+        no se adivina.
+        """
+        self.ensure_one()
+        nombre = self.name or ""
+        rango = re.search(r"(\d+)\s*-\s*(\d+)\s*M", nombre)
+        if rango:
+            return (
+                float(rango.group(1)) * 1_000_000,
+                float(rango.group(2)) * 1_000_000,
+            )
+        abierto = re.search(r"(\d+)\s*M\s*\+", nombre)
+        if abierto:
+            return (float(abierto.group(1)) * 1_000_000, float("inf"))
+        return None
+
+    @api.model
+    def _range_for_amount(self, amount, concepts=None):
+        """Qué concepto de tramo le corresponde a esta utilidad."""
+        if concepts is None:
+            concepts = self._margin_concepts()
+        for concept in concepts:
+            tramo = concept._utility_range()
+            if tramo and tramo[0] <= amount < tramo[1]:
+                return concept
+        return self.browse()
