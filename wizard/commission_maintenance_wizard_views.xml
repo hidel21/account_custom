@@ -18,10 +18,10 @@
                            class="mb-0" style="white-space: pre-wrap;"/>
                 </div>
                 <p class="text-muted" invisible="executed">
-                    Las cuatro primeras están numeradas porque ese es el orden en
-                    que se hacen: primero se ve qué falta, luego se protege lo que
-                    no se puede calcular todavía, y solo entonces se cambia la base
-                    y se repasan los tramos.
+                    La primera es la de uso diario: recalcula y deja cada comisión
+                    en su sitio de una sola pasada. Las demás son operaciones
+                    sueltas, para revisar algo concreto o para cambios de
+                    configuración que se hacen una vez.
                 </p>
 
                 <!-- Después: el resultado, en pantalla -->

@@ -772,23 +772,42 @@ class AccountMove(models.Model):
             "changes": changes,
         }
 
-    def _cron_recompute_commissions(self, limit=None, only_missing_detail=True):
-        """Recalcula comisiones en lote. Pensada para lanzarse a mano.
+    def _cron_recompute_commissions(
+        self, limit=None, only_missing_detail=False, guardar_analitica=True
+    ):
+        """El proceso maestro: recalcula todo y deja cada comisión en su sitio.
 
-        Por defecto solo toca las facturas cuya comisión está calculada pero
-        **no tiene desglose**, que son las anteriores a este módulo: es la
-        puesta al día, no un recálculo general. Con
-        ``only_missing_detail=False`` recalcula todas las calculadas.
+        Es la operación de cabecera, la que se usa cuando algo cambió en la
+        facturación —se corrige una factura, se anula, llega documentación nueva
+        de un proveedor y cambia la analítica del proyecto— y hay que poner las
+        comisiones al día sin ir mirando una por una qué hace falta.
 
-        Nunca toca una factura con alguna comisión ya **pagada**: cambiarle el
-        importe falsearía la nómina en la que se liquidó.
+        Hace dos cosas seguidas, y en este orden por un motivo concreto:
+
+        1. **Recalcula** las comisiones de todas las facturas contabilizadas.
+        2. **Aplica la guarda de la analítica**: manda a Borrador lo que cobra
+           sobre el margen y todavía no tiene proyecto, y saca de Borrador lo
+           que sí se puede calcular.
+
+        El orden importa porque el cálculo del módulo original escribe
+        ``state = 'calculated'`` en todas las líneas de la factura. Si la guarda
+        fuese antes, el recálculo se la comería y las comisiones sin analítica
+        volverían a parecer buenas.
+
+        **Alcance**: todos los estados menos Liquidada y Cerrada. Una factura
+        con alguna comisión ya liquidada se salta entera —cambiarle el importe
+        falsearía la nómina en la que se pagó— y se informa de cuántas fueron.
 
         Ojo: recalcular aplica las tarifas *actuales* del producto, así que un
-        importe antiguo puede moverse. Por eso se registra en el log cada
-        cambio, con el importe anterior y el nuevo.
+        importe antiguo puede moverse. Por eso queda en el log cada cambio, con
+        el importe anterior y el nuevo.
+
+        Los dos parámetros son para casos sueltos:
+        ``only_missing_detail=True`` acota a las que no tienen desglose, y
+        ``guardar_analitica=False`` recalcula sin tocar estados.
         """
         candidates = self.search(
-            [("state", "=", "posted"), ("commission_state", "=", "calculated")],
+            [("state", "=", "posted"), ("commission_line_ids", "!=", False)],
             order="invoice_date asc, id asc",
         )
 
@@ -798,7 +817,9 @@ class AccountMove(models.Model):
             lines = move.commission_line_ids
             if not lines:
                 continue
-            if any(line.state == "paid" for line in lines):
+            # Liquidada y Cerrada son las dos únicas exclusiones: ese dinero
+            # ya salió y su importe no se puede mover.
+            if any(line.state in ("paid", "closed") for line in lines):
                 skipped_paid += 1
                 continue
             if only_missing_detail and lines.detail_ids:
@@ -837,14 +858,24 @@ class AccountMove(models.Model):
             if limit and processed >= limit:
                 break
 
+        # La guarda va DESPUÉS del recálculo: el cálculo del módulo original
+        # deja todas las líneas en «calculada», así que es aquí donde se decide
+        # qué se queda frenado por falta de analítica y qué se suelta.
+        guarda = {}
+        if guardar_analitica:
+            guarda = self._cron_draft_commissions_missing_analytic()
+
         _logger.info(
             "account_custom: recálculo en lote — %s facturas recalculadas, "
-            "%s omitidas por tener comisiones pagadas, %s con error, "
-            "%s importes modificados.",
+            "%s omitidas por tener comisiones liquidadas o cerradas, %s con "
+            "error, %s importes modificados. Guarda de analítica: %s factura(s) "
+            "a Borrador, %s comisión(es) devueltas.",
             processed,
             skipped_paid,
             failed,
             len(changes),
+            guarda.get("drafted", 0),
+            guarda.get("repaired", 0),
         )
         for name, employee, previous, current in changes:
             _logger.warning(
@@ -860,6 +891,7 @@ class AccountMove(models.Model):
             "skipped_paid": skipped_paid,
             "failed": failed,
             "changes": changes,
+            "guarda": guarda,
         }
 
     # ------------------------------------------------------------------

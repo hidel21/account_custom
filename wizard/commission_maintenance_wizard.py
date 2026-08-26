@@ -47,8 +47,23 @@ class CommissionMaintenanceWizard(models.TransientModel):
         """Operaciones disponibles, en el orden en que suelen hacer falta."""
         return [
             {
+                "key": "recompute",
+                "name": "Recalcular las comisiones en lote",
+                "help": "La operación de cabecera: la que se usa cuando algo "
+                "cambió en la facturación —se corrigió una factura, se anuló, "
+                "llegó documentación nueva de un proveedor y cambió la "
+                "analítica del proyecto—.\n\nRecalcula todas las comisiones y "
+                "después deja cada una en su sitio: manda a Borrador lo que "
+                "cobra sobre el margen y aún no tiene proyecto, y saca de "
+                "Borrador lo que ya se puede calcular. Todo en una sola "
+                "pasada.\n\nToca todos los estados menos Liquidada y Cerrada: "
+                "esas se saltan enteras, porque ese dinero ya salió.\n\nOjo: "
+                "aplica las tarifas de hoy, así que un importe antiguo puede "
+                "moverse. Cada cambio queda registrado con su valor anterior.",
+            },
+            {
                 "key": "analytic_review",
-                "name": "1 · Listar el hardware sin cuenta analítica",
+                "name": "Listar el hardware sin cuenta analítica",
                 "help": "Solo mira e informa. Busca las facturas contabilizadas "
                 "que venden productos que comisionan sobre el margen y no "
                 "llevan la cuenta analítica del proyecto. Sin ella no hay "
@@ -57,7 +72,7 @@ class CommissionMaintenanceWizard(models.TransientModel):
             },
             {
                 "key": "analytic_draft",
-                "name": "2 · Pasar esas comisiones a Borrador",
+                "name": "Pasar esas comisiones a Borrador",
                 "help": "Devuelve a Borrador las comisiones de esas facturas, "
                 "para que no se liquiden con un importe que todavía no es "
                 "bueno. Las facturas no se tocan: siguen contabilizadas y "
@@ -70,7 +85,7 @@ class CommissionMaintenanceWizard(models.TransientModel):
             },
             {
                 "key": "margin_base",
-                "name": "3 · Calcular los conceptos de Utilidad sobre el margen",
+                "name": "Calcular los conceptos de Utilidad sobre el margen",
                 "help": "Los conceptos que se llaman por la utilidad pasan a "
                 "calcularse sobre el margen del proyecto —lo facturado menos lo "
                 "que costó— en lugar de sobre la venta entera. Después "
@@ -80,19 +95,11 @@ class CommissionMaintenanceWizard(models.TransientModel):
             },
             {
                 "key": "bracket_review",
-                "name": "4 · Revisar el tramo de utilidad elegido",
+                "name": "Revisar el tramo de utilidad elegido",
                 "help": "Solo mira e informa. Al pasar la base a margen, el "
                 "tramo elegido en la factura puede dejar de encajar: un "
                 "proyecto que factura 86 millones con 41 de utilidad ya no está "
                 "en «50-100M». Deja la lista de las que hay que repasar a mano.",
-            },
-            {
-                "key": "recompute",
-                "name": "Recalcular las comisiones en lote",
-                "help": "Vuelve a calcular las comisiones de las facturas "
-                "contabilizadas. Por defecto solo las que no tienen desglose.\n\n"
-                "Ojo: recalcular aplica las tarifas de hoy, así que un importe "
-                "antiguo puede moverse. Nunca toca las ya liquidadas.",
             },
             {
                 "key": "periods",
@@ -302,13 +309,23 @@ class CommissionMaintenanceWizard(models.TransientModel):
 
     def _run_recompute(self):
         res = self.env["account.move"]._cron_recompute_commissions()
+        guarda = res.get("guarda") or {}
         lineas = [
             "%s factura(s) recalculadas." % res["processed"],
-            "%s omitidas por tener comisiones ya liquidadas."
+            "%s omitidas por tener comisiones liquidadas o cerradas."
             % res["skipped_paid"],
             "%s con error." % res["failed"],
             "%s importe(s) han cambiado." % len(res["changes"]),
         ]
+        if guarda:
+            lineas += [
+                "",
+                "Después del cálculo, la guarda de la analítica:",
+                "   %s factura(s) dejan su comisión de hardware en Borrador por "
+                "falta de cuenta analítica." % guarda.get("drafted", 0),
+                "   %s comisión(es) salieron de Borrador porque su concepto no "
+                "depende del proyecto." % guarda.get("repaired", 0),
+            ]
         if res["changes"]:
             lineas += ["", "Los cambios:"]
             for name, employee, antes, despues in res["changes"][:20]:
