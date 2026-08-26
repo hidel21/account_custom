@@ -1,6 +1,7 @@
 import logging
 
 from odoo import api, fields, models
+from odoo.exceptions import UserError
 from odoo.tools.misc import formatLang
 
 from .commission_parameter import COMMISSION_CONCEPTS
@@ -259,6 +260,26 @@ class InvoiceCommissionLine(models.Model):
                 if con_año:
                     disponibles = con_año.filtered(lambda p: p.matches_year(year))
             line.param_suggestion = ', '.join(disponibles.mapped('name')) or False
+
+    def action_open_invoice(self):
+        """Abre la factura de esta comisión.
+
+        En una lista, un campo de relación se pinta como texto plano: aunque
+        Odoo lo abra al pincharlo, nada dice que se pueda, y el área de clic es
+        el ancho del nombre. Por eso en Recursos Humanos acababan copiando el
+        número de factura a mano para buscarla. Un botón con icono lo hace
+        evidente y da un blanco cómodo.
+        """
+        self.ensure_one()
+        if not self.invoice_id:
+            raise UserError(
+                "Esta comisión no tiene factura asociada, así que no hay nada "
+                "que abrir.")
+        accion = self.invoice_id.get_formview_action()
+        # En la ventana principal y no en un diálogo: se viene a corregir la
+        # factura, no solo a mirarla.
+        accion.update({'target': 'current', 'name': self.invoice_id.name})
+        return accion
 
     @api.onchange('params_ids', 'employee_id')
     def _onchange_params_year(self):

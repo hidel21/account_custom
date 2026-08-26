@@ -109,6 +109,12 @@
                 <field name="param_alert" optional="hide" />
             </field>
             <field name="invoice_id" position="after">
+                <!-- Recursos Humanos copiaba el número a mano para buscar la
+                     factura: en una lista el campo de relación es texto plano y
+                     nada dice que se pueda pinchar. El botón lo hace evidente. -->
+                <button name="action_open_invoice" type="object"
+                    icon="fa-external-link" title="Abrir la factura"
+                    invisible="not invoice_id" />
                 <field name="commission_period_name" optional="show" />
                 <field name="commission_sequence" optional="show" />
                 <field name="client_year" optional="hide" />
