@@ -172,8 +172,8 @@
                  en enero, abril, julio y octubre. -->
             <xpath expr="//filter[@name='filter_overdue']" position="after">
                 <separator />
-                <filter name="filter_trimestrales" string="De pago trimestral"
-                    domain="[('payment_frequency', '=', 'quarterly')]" />
+                <filter name="filter_agrupadas" string="De pago agrupado"
+                    domain="[('payment_months', '&gt;', 1)]" />
                 <filter name="filter_pagable_ya" string="Ya pagables"
                     domain="[('payable_from', '&lt;=', context_today().strftime('%Y-%m-%d'))]" />
             </xpath>

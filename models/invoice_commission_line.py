@@ -262,14 +262,14 @@ class InvoiceCommissionLine(models.Model):
                     disponibles = con_año.filtered(lambda p: p.matches_year(year))
             line.param_suggestion = ', '.join(disponibles.mapped('name')) or False
 
-    payment_frequency = fields.Selection(
-        selection=[("monthly", "Mensual"), ("quarterly", "Trimestral")],
-        string="Periodicidad",
+    payment_months = fields.Integer(
+        string="Agrupa cada (meses)",
         compute="_compute_payable_from",
         store=True,
         index=True,
-        help="Heredada del concepto. Si una comisión mezcla conceptos con "
-        "periodicidades distintas manda la más restrictiva.",
+        aggregator=None,
+        help="Cada cuántos meses se agrupa el pago de esta comisión, heredado "
+        "del concepto. Cero significa que se paga en cuanto se cobre.",
     )
 
     payable_from = fields.Date(
@@ -278,36 +278,47 @@ class InvoiceCommissionLine(models.Model):
         store=True,
         index=True,
         help="Primer día del mes en que esta comisión puede entrar en una "
-        "nómina. En las mensuales es la fecha de la propia factura; en las "
-        "trimestrales, el mes siguiente al cierre de su trimestre.",
+        "nómina. Si su concepto no agrupa, es la fecha de la propia factura; "
+        "si agrupa, el mes siguiente al cierre de su bloque.",
     )
 
-    @api.depends("invoice_date", "params_ids.payment_frequency")
+    @api.depends(
+        "invoice_date",
+        "params_ids.payment_frequency",
+        "params_ids.payment_interval",
+    )
     def _compute_payable_from(self):
         """Cuándo puede entrar esta comisión en una nómina.
 
-        El trimestre lo marca la fecha de la **factura**, no la del cobro: las
-        facturas de enero a marzo se pagan en abril, las de abril a junio en
-        julio, y así. Que además esté cobrada es condición aparte, y es lo que
-        hace que una factura sin cancelar ruede al corte siguiente en lugar de
+        El bloque lo marca la fecha de la **factura**, no la del cobro: con
+        periodicidad trimestral, las facturas de enero a marzo se pagan en
+        abril. Que además esté cobrada es condición aparte, y es lo que hace
+        que una factura sin cancelar ruede al corte siguiente en lugar de
         pagarse antes de tiempo.
+
+        Los bloques se cuentan desde enero, así que con tres meses caen en
+        enero, abril, julio y octubre; con seis, en enero y julio. Si una
+        comisión mezcla conceptos con periodicidades distintas manda la más
+        larga, que es la que retrasa.
         """
         for line in self:
-            trimestral = any(
-                p.payment_frequency == "quarterly" for p in line.params_ids
+            meses = max(
+                (p._payment_months() for p in line.params_ids), default=0
             )
-            line.payment_frequency = "quarterly" if trimestral else "monthly"
+            line.payment_months = meses
 
             fecha = line.invoice_date
             if not fecha:
                 line.payable_from = False
-            elif not trimestral:
+            elif meses < 2:
                 line.payable_from = fecha
             else:
-                # Cierre del trimestre natural de la factura, y el mes siguiente.
-                mes = ((fecha.month - 1) // 3) * 3 + 4
-                anio = fecha.year + (1 if mes > 12 else 0)
-                line.payable_from = date(anio - 0, mes - 12 if mes > 12 else mes, 1)
+                # Bloque al que pertenece la factura, contando desde enero, y
+                # el primer día del mes siguiente a su cierre.
+                bloque = (fecha.month - 1) // meses
+                mes = (bloque + 1) * meses + 1
+                anio = fecha.year + (mes - 1) // 12
+                line.payable_from = date(anio, ((mes - 1) % 12) + 1, 1)
 
     def action_open_invoice(self):
         """Abre la factura de esta comisión.
