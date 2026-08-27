@@ -1001,6 +1001,93 @@ class AccountMove(models.Model):
             investment += total_cost * share * (percentage or 0.0) / 100.0
         return investment
 
+    def _apply_minimum_commission(self, commission_amount, rule, inv_line):
+        """Sube la comisión hasta el mínimo de la regla, si no lo alcanza.
+
+        En instalación hay trabajos pequeños cuya comisión sale ridícula, así
+        que cada regla puede llevar un suelo. Dos decisiones de negocio que se
+        tomaron explícitamente y que conviene no perder de vista:
+
+        * **El suelo es por comercial, no por concepto.** En los conceptos que
+          se reparten entre el equipo eso significa multiplicar: si cinco
+          comerciales se reparten 75.900 y el mínimo son 50.000, la factura
+          pasa a pagar 250.000. Por eso el mínimo se convierte en «mínimo por
+          el número de elegibles» antes de mandarlo al reparto, que es lo que
+          hace que a cada uno le llegue el suelo entero.
+        * **Un cero también sube.** Si la regla aplica pero el cálculo da cero
+          —base cero, porcentaje cero—, se paga el mínimo igual.
+
+        Ojo con lo que **no** sube: una comisión que se queda en cero porque el
+        empleado eligió un parámetro sin tarifa para su departamento nunca pasa
+        por aquí, porque en ese caso ninguna regla llega a aplicarse. Esas
+        siguen en cero con su aviso, que es lo correcto: no hay trabajo
+        comisionable, hay un error de configuración.
+        """
+        minimo = rule.minimum_amount
+        if not minimo:
+            return commission_amount
+
+        # El mínimo está en la moneda de la regla y la comisión en la de la
+        # factura. Sin convertir, un mínimo de 50.000 pesos aplicado a una
+        # factura en dólares sería una barbaridad.
+        moneda_factura = inv_line.currency_id or self.currency_id
+        if rule.currency_id and moneda_factura and rule.currency_id != moneda_factura:
+            convertido = rule.currency_id._convert(
+                minimo,
+                moneda_factura,
+                self.company_id or self.env.company,
+                self.invoice_date or fields.Date.context_today(self),
+            )
+            if convertido == minimo:
+                # Odoo devuelve el mismo importe cuando no encuentra tasa, así
+                # que un mínimo pensado en pesos se aplicaría tal cual sobre una
+                # factura en otra moneda. Lo sano es poner el mínimo en la
+                # moneda de cada regla y no depender de la conversión.
+                _logger.warning(
+                    "account_custom: %s — el mínimo de la regla «%s» está en %s "
+                    "y la factura en %s, pero la conversión no cambió el "
+                    "importe: probablemente falte la tasa de cambio. Se aplican "
+                    "%.2f %s tal cual.",
+                    self.name,
+                    rule.parameter_id.name or "?",
+                    rule.currency_id.name,
+                    moneda_factura.name,
+                    minimo,
+                    moneda_factura.name,
+                )
+            minimo = convertido
+
+        elegibles = self.commission_line_ids.filtered(
+            lambda emp: (
+                emp.employee_id.department_id == rule.department_id
+                and rule.parameter_id in emp.params_ids
+                and (
+                    not emp.commisionable_line_ids
+                    or inv_line in emp.commisionable_line_ids
+                )
+            )
+        )
+        if not elegibles:
+            return commission_amount
+
+        divisor = len(elegibles) if rule.employee_divisible else 1
+        por_comercial = commission_amount / divisor
+        if por_comercial >= minimo:
+            return commission_amount
+
+        subido = minimo * divisor
+        _logger.info(
+            "account_custom: %s — «%s» sube de %.2f a %.2f por el mínimo de "
+            "%.2f por comercial (%s elegible(s)).",
+            self.name,
+            rule.parameter_id.name or "?",
+            commission_amount,
+            subido,
+            minimo,
+            len(elegibles),
+        )
+        return subido
+
     def _distribute_commission(
         self, commission_amount, rule, line_commissions, inv_line
     ):
@@ -1010,6 +1097,12 @@ class AccountMove(models.Model):
         replica el filtro de elegibilidad para saber a qué empleados les tocó y
         con qué base, que es lo único que el cálculo original no conserva.
         """
+        # El mínimo se aplica ANTES de llamar al reparto, pero calculado sobre
+        # lo que va a cobrar cada comercial, no sobre el total del concepto.
+        commission_amount = self._apply_minimum_commission(
+            commission_amount, rule, inv_line
+        )
+
         res = super()._distribute_commission(
             commission_amount, rule, line_commissions, inv_line
         )

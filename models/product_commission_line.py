@@ -12,3 +12,15 @@ class ProductCommissionLine(models.Model):
         selection_add=[("margin", "Margen del Proyecto")],
         ondelete={"margin": "set default"},
     )
+
+    # En instalación hay trabajos pequeños cuya comisión sale ridícula: un
+    # porcentaje sobre una base baja puede dar unos pocos miles de pesos por
+    # desplazar a un técnico. Este mínimo garantiza un suelo por comercial.
+    minimum_amount = fields.Monetary(
+        string="Comisión mínima",
+        currency_field="currency_id",
+        help="Suelo por comercial, no por factura: si a alguien le sale menos "
+        "de esta cantidad, cobra esta cantidad. En los conceptos que se "
+        "reparten entre el equipo se aplica DESPUÉS del reparto, así que cada "
+        "uno alcanza el mínimo.\n\nDéjelo en cero para no aplicar ninguno.",
+    )
