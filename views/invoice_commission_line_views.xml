@@ -167,6 +167,17 @@
                     domain="[('state', '=', 'overdue')]" />
             </xpath>
 
+            <!-- La periodicidad no es un estado, así que va en su propio
+                 bloque: instalación, implementación y soporte solo se liquidan
+                 en enero, abril, julio y octubre. -->
+            <xpath expr="//filter[@name='filter_overdue']" position="after">
+                <separator />
+                <filter name="filter_trimestrales" string="De pago trimestral"
+                    domain="[('payment_frequency', '=', 'quarterly')]" />
+                <filter name="filter_pagable_ya" string="Ya pagables"
+                    domain="[('payable_from', '&lt;=', context_today().strftime('%Y-%m-%d'))]" />
+            </xpath>
+
             <xpath expr="//group" position="inside">
                 <filter name="group_period" string="Periodo"
                     context="{'group_by': 'commission_period_name'}" />

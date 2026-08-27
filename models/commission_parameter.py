@@ -82,6 +82,27 @@ class CommissionParameter(models.Model):
             return False
         return True
 
+    # Instalación, implementación y soporte no se liquidan cada mes: se pagan
+    # por trimestres vencidos, en enero, abril, julio y octubre. Se configura
+    # por concepto y no por una lista de nombres dentro del programa, que es
+    # justo lo que ya nos dio problemas con los conceptos de «Utilidad».
+    payment_frequency = fields.Selection(
+        selection=[
+            ("monthly", "Mensual"),
+            ("quarterly", "Trimestral (enero, abril, julio, octubre)"),
+        ],
+        string="Periodicidad de pago",
+        default="monthly",
+        required=True,
+        help="Cuándo se le puede pagar al comercial una comisión de este "
+        "concepto.\n\n"
+        "• Mensual: en cuanto el cliente pague la factura.\n"
+        "• Trimestral: en el mes siguiente al cierre del trimestre de la "
+        "factura. Las de enero a marzo se pagan en abril, las de abril a junio "
+        "en julio, y así. Si al llegar ese mes la factura aún no está cobrada, "
+        "espera al corte siguiente.",
+    )
+
     # ------------------------------------------------------------------
     # Conceptos que se cobran sobre el margen, y su tramo
     # ------------------------------------------------------------------

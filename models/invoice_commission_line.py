@@ -1,4 +1,5 @@
 import logging
+from datetime import date
 
 from odoo import api, fields, models
 from odoo.exceptions import UserError
@@ -260,6 +261,53 @@ class InvoiceCommissionLine(models.Model):
                 if con_año:
                     disponibles = con_año.filtered(lambda p: p.matches_year(year))
             line.param_suggestion = ', '.join(disponibles.mapped('name')) or False
+
+    payment_frequency = fields.Selection(
+        selection=[("monthly", "Mensual"), ("quarterly", "Trimestral")],
+        string="Periodicidad",
+        compute="_compute_payable_from",
+        store=True,
+        index=True,
+        help="Heredada del concepto. Si una comisión mezcla conceptos con "
+        "periodicidades distintas manda la más restrictiva.",
+    )
+
+    payable_from = fields.Date(
+        string="Pagable desde",
+        compute="_compute_payable_from",
+        store=True,
+        index=True,
+        help="Primer día del mes en que esta comisión puede entrar en una "
+        "nómina. En las mensuales es la fecha de la propia factura; en las "
+        "trimestrales, el mes siguiente al cierre de su trimestre.",
+    )
+
+    @api.depends("invoice_date", "params_ids.payment_frequency")
+    def _compute_payable_from(self):
+        """Cuándo puede entrar esta comisión en una nómina.
+
+        El trimestre lo marca la fecha de la **factura**, no la del cobro: las
+        facturas de enero a marzo se pagan en abril, las de abril a junio en
+        julio, y así. Que además esté cobrada es condición aparte, y es lo que
+        hace que una factura sin cancelar ruede al corte siguiente en lugar de
+        pagarse antes de tiempo.
+        """
+        for line in self:
+            trimestral = any(
+                p.payment_frequency == "quarterly" for p in line.params_ids
+            )
+            line.payment_frequency = "quarterly" if trimestral else "monthly"
+
+            fecha = line.invoice_date
+            if not fecha:
+                line.payable_from = False
+            elif not trimestral:
+                line.payable_from = fecha
+            else:
+                # Cierre del trimestre natural de la factura, y el mes siguiente.
+                mes = ((fecha.month - 1) // 3) * 3 + 4
+                anio = fecha.year + (1 if mes > 12 else 0)
+                line.payable_from = date(anio - 0, mes - 12 if mes > 12 else mes, 1)
 
     def action_open_invoice(self):
         """Abre la factura de esta comisión.
