@@ -740,6 +740,16 @@ class AccountMove(models.Model):
                 continue
 
             before = {line.id: line.commission_amount for line in lines}
+            # El cálculo del módulo original deja TODAS las líneas en
+            # «calculada», así que se lleva por delante las marcas que puso
+            # alguien a mano. Se anotan antes para devolverlas después: una
+            # comisión que Recursos Humanos apartó no debe volver al circuito
+            # porque se haya recalculado la factura.
+            marcadas = {
+                line.id: line.state
+                for line in lines
+                if line.state in ("out_of_cycle", "overdue")
+            }
             try:
                 # Un savepoint por factura: si una falla, el lote continúa.
                 with self.env.cr.savepoint():
@@ -752,6 +762,11 @@ class AccountMove(models.Model):
                 continue
 
             processed += 1
+            for line in move.commission_line_ids:
+                if line.id in marcadas and line.state != marcadas[line.id]:
+                    line.with_context(sin_sincronizar_estado=True).state = (
+                        marcadas[line.id]
+                    )
             for line in move.commission_line_ids:
                 previous = before.get(line.id)
                 if previous is None:
@@ -850,6 +865,16 @@ class AccountMove(models.Model):
                 continue
 
             before = {line.id: line.commission_amount for line in lines}
+            # El cálculo del módulo original deja TODAS las líneas en
+            # «calculada», así que se lleva por delante las marcas puestas a
+            # mano. Se anotan antes para devolverlas después: una comisión que
+            # Recursos Humanos apartó no debe volver al circuito solo porque se
+            # haya recalculado su factura.
+            marcadas = {
+                line.id: line.state
+                for line in lines
+                if line.state in ("out_of_cycle", "overdue")
+            }
             try:
                 # Un savepoint por factura: si una falla, el lote continúa.
                 with self.env.cr.savepoint():
@@ -862,6 +887,11 @@ class AccountMove(models.Model):
                 continue
 
             processed += 1
+            for line in move.commission_line_ids:
+                if line.id in marcadas and line.state != marcadas[line.id]:
+                    line.with_context(sin_sincronizar_estado=True).state = (
+                        marcadas[line.id]
+                    )
             for line in move.commission_line_ids:
                 previous = before.get(line.id)
                 if previous is None:
