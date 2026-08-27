@@ -1,6 +1,7 @@
 import re
 
 from odoo import api, fields, models
+from odoo.exceptions import ValidationError
 
 # Conceptos de comisión. Se definen aquí porque los referencian tanto
 # commission.parameter como invoice.commission.detail.
@@ -81,6 +82,69 @@ class CommissionParameter(models.Model):
         if self.year_to and year > self.year_to:
             return False
         return True
+
+    # La periodicidad no es una lista cerrada: lo que manda es cada cuántos
+    # meses se agrupa el pago. Trimestral son tres, semestral seis, y si mañana
+    # hace falta cada cinco se pone «Otra» y ya. Las opciones con nombre están
+    # para que la analista no tenga que pensar en números.
+    payment_frequency = fields.Selection(
+        selection=[
+            ("immediate", "En cuanto se cobre"),
+            ("bimonthly", "Bimestral (cada 2 meses)"),
+            ("quarterly", "Trimestral (cada 3 meses)"),
+            ("four_monthly", "Cuatrimestral (cada 4 meses)"),
+            ("semiannual", "Semestral (cada 6 meses)"),
+            ("annual", "Anual"),
+            ("custom", "Otra: cada N meses"),
+        ],
+        string="Periodicidad de pago",
+        default="immediate",
+        required=True,
+        help="Cuándo puede llegarle al comercial una comisión de este "
+        "concepto.\n\n"
+        "• En cuanto se cobre: entra en el primer recibo posible una vez el "
+        "cliente pague. Es lo que hace falta si la nómina es quincenal o "
+        "mensual y no se quiere agrupar nada.\n"
+        "• Las demás agrupan por bloques de meses contados desde enero, y se "
+        "pagan en el mes siguiente al cierre del bloque. Trimestral: las "
+        "facturas de enero a marzo se pagan en abril.\n\n"
+        "Si al llegar ese mes la factura aún no está cobrada, espera al corte "
+        "siguiente.",
+    )
+
+    payment_interval = fields.Integer(
+        string="Cada cuántos meses",
+        default=3,
+        help="Solo se usa con la periodicidad «Otra». Número de meses que "
+        "agrupa cada bloque de pago.",
+    )
+
+    # Meses que agrupa cada periodicidad con nombre. El 0 significa que no
+    # agrupa: se paga en cuanto se pueda.
+    _MESES_POR_PERIODICIDAD = {
+        "immediate": 0,
+        "bimonthly": 2,
+        "quarterly": 3,
+        "four_monthly": 4,
+        "semiannual": 6,
+        "annual": 12,
+    }
+
+    def _payment_months(self):
+        """Cada cuántos meses agrupa el pago este concepto. 0 = no agrupa."""
+        self.ensure_one()
+        if self.payment_frequency == "custom":
+            return max(self.payment_interval or 0, 0)
+        return self._MESES_POR_PERIODICIDAD.get(self.payment_frequency, 0)
+
+    @api.constrains("payment_frequency", "payment_interval")
+    def _check_payment_interval(self):
+        for record in self:
+            if record.payment_frequency == "custom" and record.payment_interval < 2:
+                raise ValidationError(
+                    "«Otra: cada N meses» necesita un número de 2 en adelante. "
+                    "Para pagar sin agrupar, elija «En cuanto se cobre»."
+                )
 
     # ------------------------------------------------------------------
     # Conceptos que se cobran sobre el margen, y su tramo

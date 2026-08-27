@@ -11,6 +11,9 @@
             </field>
             <field name="name" position="after">
                 <field name="concept" />
+                <field name="payment_frequency" optional="show" />
+                <field name="payment_interval" optional="hide"
+                    column_invisible="False" />
                 <field name="counts_for_period" optional="show" />
                 <field name="year_from" optional="show" />
                 <field name="year_to" optional="show" />
@@ -27,6 +30,10 @@
             <xpath expr="//field[@name='name']" position="after">
                 <group>
                     <field name="concept" />
+                    <field name="payment_frequency" />
+                    <field name="payment_interval"
+                        invisible="payment_frequency != 'custom'"
+                        required="payment_frequency == 'custom'" />
                     <field name="sequence" />
                     <field name="active" widget="boolean_toggle" />
                 </group>
