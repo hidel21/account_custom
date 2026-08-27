@@ -4,7 +4,7 @@ import re
 
 import requests
 
-from odoo import fields, models
+from odoo import api, fields, models
 
 _logger = logging.getLogger(__name__)
 
@@ -288,3 +288,43 @@ class ResCurrencyRate(models.Model):
             creadas,
         )
         return creadas
+
+    @api.model
+    def _cron_puesta_al_dia_monedas(self, desde="2024-01-01"):
+        """Deja las monedas y las tasas listas, de una vez.
+
+        Encadena las tres cosas que hay que hacer al poner esto en marcha, en
+        el único orden en que funcionan:
+
+        1. **Migrar el bolívar a VES**, si todavía está como VEF. Va primero
+           porque las tasas se guardan contra un registro de moneda concreto:
+           cargarlas antes las dejaría colgando del registro que se va a
+           apartar.
+        2. **Traer el histórico** de todas las monedas en uso.
+        3. **Rehacer la conversión** de las comisiones no liquidadas, que hasta
+           ahora no tenían tasa con la que convertirse.
+
+        Las tres son repetibles: la migración no hace nada si ya está hecha, el
+        histórico no reescribe lo que ya está, y el recálculo siempre llega al
+        mismo resultado. Lanzarla dos veces no rompe nada.
+        """
+        resumen = {}
+
+        migracion = self.env["res.company"].migrar_bolivar_a_ves()
+        resumen["bolivar"] = migracion
+
+        resumen["tasas"] = self._cron_cargar_historico(desde=desde)
+
+        Comision = self.env.get("invoice.commission.line")
+        resumen["comisiones"] = (
+            Comision._recompute_conversion() if Comision is not None else 0
+        )
+
+        _logger.info(
+            "account_custom: puesta al día de monedas — bolívar %s, %s tasa(s) "
+            "nuevas, %s comisión(es) reconvertidas.",
+            migracion.get("estado"),
+            resumen["tasas"],
+            resumen["comisiones"],
+        )
+        return resumen

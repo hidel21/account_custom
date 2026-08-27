@@ -21,6 +21,19 @@
         <field name="active" eval="True"/>
     </record>
 
+    <!-- La puesta en marcha, de una sola vez: migra el bolívar, trae el
+         histórico y reconvierte las comisiones. Desactivada, como todas las de
+         mantenimiento: se lanza a mano y con copia de seguridad delante. -->
+    <record id="ir_cron_puesta_al_dia_monedas" model="ir.cron">
+        <field name="name">Monedas: puesta al día (bolívar, histórico y comisiones)</field>
+        <field name="model_id" ref="base.model_res_currency_rate"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_puesta_al_dia_monedas()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">months</field>
+        <field name="active" eval="False"/>
+    </record>
+
     <!-- De una sola vez, para poder valorar comisiones antiguas. Desactivada:
          cuando el histórico está cargado no hay nada que volver a traer. -->
     <record id="ir_cron_cargar_historico_tasas" model="ir.cron">
