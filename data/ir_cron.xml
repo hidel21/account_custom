@@ -6,6 +6,33 @@
          Ajustes → Técnico → Automatización → Acciones planificadas, con el
          botón «Ejecutar manualmente». El resultado se consulta en el log. -->
 
+    <!-- La tasa del bolívar hace falta en TODAS las compañías, no solo en la
+         venezolana: una venta facturada en Venezuela puede comisionar a alguien
+         de Colombia. El proveedor de Odoo solo sirve a la compañía cuya moneda
+         cubre, así que esto completa el resto. Activa y diaria: las tasas se
+         quedan atrás solas. -->
+    <record id="ir_cron_actualizar_ves" model="ir.cron">
+        <field name="name">Tasas: bolívar del BCV en todas las compañías</field>
+        <field name="model_id" ref="base.model_res_currency_rate"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_actualizar_ves()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active" eval="True"/>
+    </record>
+
+    <!-- De una sola vez, para poder valorar comisiones antiguas. Desactivada:
+         cuando el histórico está cargado no hay nada que volver a traer. -->
+    <record id="ir_cron_cargar_historico_tasas" model="ir.cron">
+        <field name="name">Tasas: cargar el histórico de cambio</field>
+        <field name="model_id" ref="base.model_res_currency_rate"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_cargar_historico()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">months</field>
+        <field name="active" eval="False"/>
+    </record>
+
     <!-- Esta es de una sola vez: alinea las reglas de comisión con el nombre
          de su propio concepto. Lanzarla dos veces no hace daño —la segunda no
          encuentra nada que cambiar— y no es un candado: quien quiera devolver

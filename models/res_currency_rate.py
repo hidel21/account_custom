@@ -1,0 +1,256 @@
+import datetime
+import logging
+import re
+
+import requests
+
+from odoo import fields, models
+
+_logger = logging.getLogger(__name__)
+
+# Series históricas. Cada una en su constante para que cambiar de fuente sea
+# tocar una línea.
+#
+# El Banco Central Europeo publica desde 1999 y cubre 41 monedas, entre ellas
+# dólar y peso mexicano, pero NO el peso colombiano ni el bolívar.
+ECB_HISTORICO = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml"
+# El peso colombiano viene de la TRM del Banco de la República, publicada como
+# datos abiertos del Estado colombiano.
+TRM_HISTORICO = "https://www.datos.gov.co/resource/32sa-8pi3.json"
+
+
+class ResCurrencyRate(models.Model):
+    """Carga de series históricas de tasas de cambio.
+
+    El proveedor que trae Odoo actualiza **el día de hoy**: sirve para que las
+    tasas no se queden atrás, pero no para valorar una comisión de hace ocho
+    meses. Y las comisiones se convierten con la tasa del día de su factura, así
+    que sin histórico no hay forma de calcularlas bien hacia atrás.
+    """
+
+    _inherit = "res.currency.rate"
+
+    # ------------------------------------------------------------------
+    # Utilidades comunes
+    # ------------------------------------------------------------------
+
+    def _guardar_serie(self, moneda, serie, company):
+        """Escribe una serie {fecha: tasa} sin duplicar lo que ya existe.
+
+        La tasa que Odoo guarda es «cuántas unidades de esta moneda vale una de
+        la moneda de la compañía», y por eso cada compañía necesita su propia
+        serie: la misma tasa entre dólar y peso se escribe distinta según desde
+        dónde se mire.
+        """
+        existentes = set(
+            self.search(
+                [
+                    ("currency_id", "=", moneda.id),
+                    ("company_id", "=", company.id),
+                ]
+            ).mapped("name")
+        )
+        nuevas = [
+            {
+                "currency_id": moneda.id,
+                "company_id": company.id,
+                "name": fecha,
+                "rate": tasa,
+            }
+            for fecha, tasa in serie.items()
+            if fecha not in existentes and tasa > 0
+        ]
+        if nuevas:
+            self.create(nuevas)
+        return len(nuevas)
+
+    # ------------------------------------------------------------------
+    # Las fuentes
+    # ------------------------------------------------------------------
+
+    def _serie_ecb(self, desde):
+        """Serie diaria del BCE, en euros por unidad de cada moneda.
+
+        Devuelve ``{código: {fecha: unidades por euro}}``. El propio euro no
+        aparece en el fichero porque es la base; se añade como 1.
+        """
+        respuesta = requests.get(ECB_HISTORICO, timeout=120)
+        respuesta.raise_for_status()
+        texto = respuesta.content.decode("utf-8", errors="ignore")
+
+        series = {}
+        # El fichero es un XML de 8 MB con un <Cube time="..."> por día y dentro
+        # un <Cube currency="..." rate="..."> por moneda. Se recorre con una
+        # expresión regular en lugar de construir el árbol entero, que para este
+        # tamaño es varias veces más lento y no aporta nada.
+        # El BCE escribe los atributos con comillas dobles; se aceptan las dos
+        # por si algún día cambian, que no cuesta nada.
+        for dia in re.finditer(
+            r"<Cube\s+time=[\"']([\d-]+)[\"']>(.*?)(?=<Cube\s+time=|</Cube>)",
+            texto,
+            re.S,
+        ):
+            fecha = dia.group(1)
+            if fecha < desde:
+                continue
+            series.setdefault("EUR", {})[fecha] = 1.0
+            for m in re.finditer(
+                r"currency=[\"'](\w{3})[\"']\s+rate=[\"']([\d.]+)[\"']", dia.group(2)
+            ):
+                series.setdefault(m.group(1), {})[fecha] = float(m.group(2))
+        return series
+
+    def _serie_trm(self, desde):
+        """Serie diaria de la TRM colombiana: pesos por dólar."""
+        respuesta = requests.get(
+            TRM_HISTORICO,
+            params={"$limit": 50000, "$where": "vigenciadesde >= '%sT00:00:00.000'" % desde},
+            timeout=120,
+        )
+        respuesta.raise_for_status()
+        serie = {}
+        for fila in respuesta.json():
+            fecha = fila["vigenciadesde"][:10]
+            serie[fecha] = float(fila["valor"])
+        return serie
+
+    # ------------------------------------------------------------------
+    # La carga
+    # ------------------------------------------------------------------
+
+    def _cron_cargar_historico(self, desde="2024-01-01"):
+        """Trae el histórico de todas las monedas en uso, para cada compañía.
+
+        Se apoya en dos fuentes porque ninguna cubre todo: el Banco Central
+        Europeo para las monedas internacionales y la TRM del Banco de la
+        República para el peso colombiano. El bolívar no tiene serie histórica
+        pública accesible, así que esa se construye día a día con el proveedor
+        del BCV.
+
+        Es repetible: lo que ya está guardado no se vuelve a escribir.
+        """
+        Moneda = self.env["res.currency"].with_context(active_test=False)
+        companias = self.env["res.company"].search([])
+        monedas_en_uso = companias.currency_id | Moneda.search(
+            [("name", "in", ("USD", "EUR", "COP", "VES", "MXN")), ("active", "=", True)]
+        )
+
+        _logger.info(
+            "account_custom: cargando histórico desde %s para %s: %s",
+            desde,
+            ", ".join(companias.mapped("name")),
+            ", ".join(sorted(monedas_en_uso.mapped("name"))),
+        )
+
+        ecb = self._serie_ecb(desde)
+        trm = self._serie_trm(desde)
+        _logger.info(
+            "account_custom: el BCE trajo %s moneda(s) y la TRM %s día(s).",
+            len(ecb),
+            len(trm),
+        )
+
+        # Todo se lleva primero a «euros por unidad», que es la base del BCE, y
+        # desde ahí a la moneda de cada compañía. El peso colombiano entra por
+        # la TRM pasando por el dólar, que sí publica el BCE.
+        por_euro = dict(ecb)
+        if trm and "USD" in ecb:
+            por_euro["COP"] = {
+                fecha: ecb["USD"][fecha] * pesos
+                for fecha, pesos in trm.items()
+                if fecha in ecb["USD"]
+            }
+
+        creadas = 0
+        for company in companias:
+            base = por_euro.get(company.currency_id.name)
+            if not base:
+                _logger.warning(
+                    "account_custom: sin serie para %s, la moneda de %s. Sus "
+                    "tasas no se cargan.",
+                    company.currency_id.name,
+                    company.name,
+                )
+                continue
+            for moneda in monedas_en_uso:
+                if moneda == company.currency_id:
+                    continue
+                serie_moneda = por_euro.get(moneda.name)
+                if not serie_moneda:
+                    continue
+                # rate = cuántas unidades de «moneda» vale una de la compañía
+                serie = {
+                    fecha: serie_moneda[fecha] / base[fecha]
+                    for fecha in serie_moneda
+                    if fecha in base and base[fecha]
+                }
+                creadas += self._guardar_serie(moneda, serie, company)
+
+        _logger.info("account_custom: %s tasa(s) nuevas guardadas.", creadas)
+        return creadas
+
+    def _cron_actualizar_ves(self):
+        """Pone la tasa del bolívar del día en **todas** las compañías.
+
+        El proveedor del BCV, como cualquier proveedor de Odoo, solo sirve a las
+        compañías cuya moneda cubre. Pero aquí el bolívar hace falta en todas:
+        una comisión facturada en Venezuela puede pagarse a alguien de la
+        compañía de Colombia o de Estados Unidos, y sin tasa de VES en esa
+        compañía la conversión no se hace.
+
+        Se apoya en la tasa del dólar que cada compañía ya tiene: si en una
+        compañía un dólar vale X, y el BCV dice que un dólar son N bolívares,
+        entonces en esa compañía un bolívar vale X/N. Así solo hay una lectura
+        del BCV y el resto es aritmética.
+        """
+        companias = self.env["res.company"].search([])
+        ves = (
+            self.env["res.currency"]
+            .with_context(active_test=False)
+            .search([("name", "=", "VES")], limit=1)
+        )
+        if not ves or not ves.active:
+            _logger.warning(
+                "account_custom: VES no existe o está archivada. Actívela en "
+                "Contabilidad → Configuración → Monedas."
+            )
+            return 0
+
+        datos = companias[:1]._parse_bcv_data(ves)
+        bolivares_por_dolar, fecha = datos["VES"]
+
+        creadas = 0
+        for company in companias:
+            if company.currency_id == ves:
+                tasa = 1.0
+            elif company.currency_id.name == "USD":
+                tasa = bolivares_por_dolar
+            else:
+                # Cuántos dólares vale una unidad de la moneda de la compañía,
+                # según la tasa que ya tiene guardada para ese día.
+                usd = self.search(
+                    [
+                        ("currency_id.name", "=", "USD"),
+                        ("company_id", "=", company.id),
+                        ("name", "<=", fecha),
+                    ],
+                    order="name desc",
+                    limit=1,
+                )
+                if not usd or not usd.rate:
+                    _logger.warning(
+                        "account_custom: %s no tiene tasa de dólar, así que no "
+                        "se le puede calcular la del bolívar.",
+                        company.name,
+                    )
+                    continue
+                tasa = usd.rate * bolivares_por_dolar
+            creadas += self._guardar_serie(ves, {fecha: tasa}, company)
+
+        _logger.info(
+            "account_custom: bolívar al %s — 1 USD = %s VES. %s tasa(s) nuevas.",
+            fecha,
+            bolivares_por_dolar,
+            creadas,
+        )
+        return creadas
