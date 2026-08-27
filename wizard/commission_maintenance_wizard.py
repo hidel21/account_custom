@@ -377,6 +377,15 @@ class CommissionMaintenanceWizard(models.TransientModel):
             % res.get("comisiones", 0),
         ]
 
+        if res.get("archivadas"):
+            lineas += [
+                "",
+                "Ojo: %s está(n) archivada(s) y hay facturas en esa moneda. Se "
+                "le(s) han cargado las tasas igual, pero para poder facturar "
+                "hay que activarla(s) en Contabilidad → Configuración → "
+                "Divisas." % ", ".join(res["archivadas"]),
+            ]
+
         Comision = self.env["invoice.commission.line"]
         pendientes = Comision.search_count([("conversion_warning", "!=", False)])
         lineas += [

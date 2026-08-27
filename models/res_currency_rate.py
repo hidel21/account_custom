@@ -156,9 +156,27 @@ class ResCurrencyRate(models.Model):
         """
         Moneda = self.env["res.currency"].with_context(active_test=False)
         companias = self.env["res.company"].search([])
-        monedas_en_uso = companias.currency_id | Moneda.search(
-            [("name", "in", ("USD", "EUR", "COP", "VES", "MXN")), ("active", "=", True)]
-        )
+
+        # Qué monedas necesitan tasa. Se mira lo que hay, no una lista fija:
+        # la moneda de cada compañía, la de cualquier factura emitida y la de
+        # pago de cada comercial. Y se mira **sin filtrar por archivada**: que
+        # una moneda esté archivada no impide que haya facturas en ella, y
+        # saltársela dejaría esas comisiones sin poder convertir.
+        Factura = self.env["account.move"].sudo()
+        monedas_en_uso = companias.currency_id
+        monedas_en_uso |= Factura.search([]).currency_id
+        Empleado = self.env.get("hr.employee")
+        if Empleado is not None and "commission_currency_id" in Empleado._fields:
+            monedas_en_uso |= Empleado.sudo().search([]).commission_currency_id
+
+        archivadas = monedas_en_uso.filtered(lambda m: not m.active)
+        if archivadas:
+            _logger.warning(
+                "account_custom: %s está(n) archivada(s) y aun así en uso. Se "
+                "les cargan las tasas igual, pero para poder facturar en ellas "
+                "hay que activarlas en Contabilidad → Configuración → Divisas.",
+                ", ".join(archivadas.mapped("name")),
+            )
 
         _logger.info(
             "account_custom: cargando histórico desde %s para %s: %s",
@@ -221,6 +239,7 @@ class ResCurrencyRate(models.Model):
                 creadas += self._guardar_serie(moneda, serie, company)
 
         _logger.info("account_custom: %s tasa(s) nuevas guardadas.", creadas)
+        self = self.with_context(monedas_archivadas=archivadas.mapped("name"))
         return creadas
 
     def _cron_actualizar_ves(self):
@@ -313,7 +332,20 @@ class ResCurrencyRate(models.Model):
         migracion = self.env["res.company"].migrar_bolivar_a_ves()
         resumen["bolivar"] = migracion
 
+        Moneda = self.env["res.currency"].with_context(active_test=False)
         resumen["tasas"] = self._cron_cargar_historico(desde=desde)
+        # Una moneda archivada con facturas es un cabo suelto: las tasas se le
+        # cargan, pero no se puede facturar en ella hasta activarla.
+        # Los mismos sitios que mira la carga, para que el aviso no se quede
+        # corto respecto a lo que de verdad se cargó.
+        en_uso = (
+            self.env["res.company"].search([]).currency_id
+            | self.env["account.move"].sudo().search([]).currency_id
+        )
+        Empleado = self.env.get("hr.employee")
+        if Empleado is not None and "commission_currency_id" in Empleado._fields:
+            en_uso |= Empleado.sudo().search([]).commission_currency_id
+        resumen["archivadas"] = en_uso.filtered(lambda m: not m.active).mapped("name")
 
         Comision = self.env.get("invoice.commission.line")
         resumen["comisiones"] = (
