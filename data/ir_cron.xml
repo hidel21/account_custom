@@ -6,16 +6,17 @@
          Ajustes → Técnico → Automatización → Acciones planificadas, con el
          botón «Ejecutar manualmente». El resultado se consulta en el log. -->
 
-    <!-- La tasa del bolívar hace falta en TODAS las compañías, no solo en la
-         venezolana: una venta facturada en Venezuela puede comisionar a alguien
-         de Colombia. El proveedor de Odoo solo sirve a la compañía cuya moneda
-         cubre, así que esto completa el resto. Activa y diaria: las tasas se
-         quedan atrás solas. -->
+    <!-- Las tasas hacen falta en TODAS las compañías, no solo donde su
+         proveedor las cubre: una venta facturada en México o en Venezuela puede
+         comisionar a alguien de Colombia, y el proveedor colombiano solo
+         publica peso y dólar. Este cron rehace los últimos días con las tres
+         fuentes, para todas las monedas en uso. Activo y diario: solo escribe
+         lo que falta, así que un día caído se recupera solo al siguiente. -->
     <record id="ir_cron_actualizar_ves" model="ir.cron">
-        <field name="name">Tasas: bolívar del BCV en todas las compañías</field>
+        <field name="name">Tasas: actualizar todas las monedas</field>
         <field name="model_id" ref="base.model_res_currency_rate"/>
         <field name="state">code</field>
-        <field name="code">model._cron_actualizar_ves()</field>
+        <field name="code">model._cron_tasas_diarias()</field>
         <field name="interval_number">1</field>
         <field name="interval_type">days</field>
         <field name="active" eval="True"/>

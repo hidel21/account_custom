@@ -168,6 +168,12 @@ class ResCurrencyRate(models.Model):
         Empleado = self.env.get("hr.employee")
         if Empleado is not None and "commission_currency_id" in Empleado._fields:
             monedas_en_uso |= Empleado.sudo().search([]).commission_currency_id
+        # Y las que estén activas aunque todavía no se hayan usado: si alguien
+        # se molestó en activar una moneda es porque piensa facturar en ella, y
+        # más vale tener sus tasas listas que descubrir el hueco con la primera
+        # factura. Odoo trae casi todas archivadas, así que esto no dispara el
+        # número: son las que la empresa ha elegido.
+        monedas_en_uso |= Moneda.search([("active", "=", True)])
 
         archivadas = monedas_en_uso.filtered(lambda m: not m.active)
         if archivadas:
@@ -305,6 +311,33 @@ class ResCurrencyRate(models.Model):
             fecha,
             bolivares_por_dolar,
             creadas,
+        )
+        return creadas
+
+    @api.model
+    def _cron_tasas_diarias(self, dias=7):
+        """Mantiene al día las tasas de todas las monedas en todas las compañías.
+
+        El proveedor que trae Odoo actualiza cada compañía con **su** fuente, y
+        ninguna fuente publica todo: el Banco de la República da peso y dólar,
+        el Banco Central Europeo no da peso colombiano ni bolívar. Así que una
+        compañía colombiana nunca recibiría la tasa del peso mexicano ni la del
+        bolívar, y las comisiones facturadas en esas monedas se quedarían sin
+        convertir.
+
+        Esto lo cierra: rehace los últimos días con las tres fuentes, para
+        todas las monedas en uso y todas las compañías. Se pisa a propósito con
+        lo que ya hay —solo escribe lo que falta— y así un día caído se
+        recupera solo al siguiente.
+        """
+        desde = fields.Date.to_string(
+            fields.Date.context_today(self) - datetime.timedelta(days=dias)
+        )
+        creadas = self._cron_cargar_historico(desde=desde)
+        _logger.info(
+            "account_custom: tasas al día — %s nueva(s) en los últimos %s días.",
+            creadas,
+            dias,
         )
         return creadas
 
