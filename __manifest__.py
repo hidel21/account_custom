@@ -30,11 +30,13 @@ Aquí se añade:
     "author": "Hidelberg Martinez",
     "website": "https://intelli-next.com",
     "category": "Accounting/Accounting",
-    "version": "18.0.2.6.0",
+    "version": "18.0.3.3.0",
     "license": "LGPL-3",
     "depends": [
         "account",
         "intelli_commision",
+        # El proveedor de tasas del BCV extiende su desplegable de proveedores.
+        "currency_rate_live",
     ],
     "data": [
         "security/ir.model.access.csv",

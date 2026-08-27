@@ -6,6 +6,47 @@
          Ajustes → Técnico → Automatización → Acciones planificadas, con el
          botón «Ejecutar manualmente». El resultado se consulta en el log. -->
 
+    <!-- Las tasas hacen falta en TODAS las compañías, no solo donde su
+         proveedor las cubre: una venta facturada en México o en Venezuela puede
+         comisionar a alguien de Colombia, y el proveedor colombiano solo
+         publica peso y dólar. Este cron rehace los últimos días con las tres
+         fuentes, para todas las monedas en uso. Activo y diario: solo escribe
+         lo que falta, así que un día caído se recupera solo al siguiente. -->
+    <record id="ir_cron_actualizar_ves" model="ir.cron">
+        <field name="name">Tasas: actualizar todas las monedas</field>
+        <field name="model_id" ref="base.model_res_currency_rate"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_tasas_diarias()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active" eval="True"/>
+    </record>
+
+    <!-- La puesta en marcha, de una sola vez: migra el bolívar, trae el
+         histórico y reconvierte las comisiones. Desactivada, como todas las de
+         mantenimiento: se lanza a mano y con copia de seguridad delante. -->
+    <record id="ir_cron_puesta_al_dia_monedas" model="ir.cron">
+        <field name="name">Monedas: puesta al día (bolívar, histórico y comisiones)</field>
+        <field name="model_id" ref="base.model_res_currency_rate"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_puesta_al_dia_monedas()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">months</field>
+        <field name="active" eval="False"/>
+    </record>
+
+    <!-- De una sola vez, para poder valorar comisiones antiguas. Desactivada:
+         cuando el histórico está cargado no hay nada que volver a traer. -->
+    <record id="ir_cron_cargar_historico_tasas" model="ir.cron">
+        <field name="name">Tasas: cargar el histórico de cambio</field>
+        <field name="model_id" ref="base.model_res_currency_rate"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_cargar_historico()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">months</field>
+        <field name="active" eval="False"/>
+    </record>
+
     <!-- Esta es de una sola vez: alinea las reglas de comisión con el nombre
          de su propio concepto. Lanzarla dos veces no hace daño —la segunda no
          encuentra nada que cambiar— y no es un candado: quien quiera devolver

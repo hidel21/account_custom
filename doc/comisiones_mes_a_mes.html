@@ -1,0 +1,355 @@
+<title>Comisiones mes a mes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;600;700&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+
+<style>
+  :root {
+    --ground:#F5F6F3; --surface:#FFFFFF; --surface-alt:#EDF0EC;
+    --ink:#16211F; --ink-soft:#5A6A66; --rule:#DCE2DC;
+    --accent:#14594E; --accent-soft:#E3EEE9; --wrong:#A2432B; --wrong-soft:#F6E8E3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground:#0F1513; --surface:#171F1C; --surface-alt:#1E2724;
+      --ink:#E7EDEA; --ink-soft:#9BABA6; --rule:#2B3733;
+      --accent:#63C4AC; --accent-soft:#16302A; --wrong:#E88F70; --wrong-soft:#33201A;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground:#0F1513; --surface:#171F1C; --surface-alt:#1E2724;
+    --ink:#E7EDEA; --ink-soft:#9BABA6; --rule:#2B3733;
+    --accent:#63C4AC; --accent-soft:#16302A; --wrong:#E88F70; --wrong-soft:#33201A;
+  }
+
+  body {
+    background:var(--ground); color:var(--ink);
+    font-family:"Source Sans 3", ui-sans-serif, system-ui, sans-serif;
+    font-size:1.0625rem; line-height:1.65; -webkit-font-smoothing:antialiased;
+  }
+  .page {
+    max-width:57rem; margin-inline:auto;
+    padding:clamp(2rem,5vw,4rem) clamp(1.1rem,4vw,2.5rem) 5rem;
+    display:flex; flex-direction:column; gap:3rem;
+  }
+  h1,h2,h3 { font-family:"Zilla Slab",Georgia,serif; text-wrap:balance; line-height:1.15; margin:0; }
+  h1 { font-size:clamp(2rem,5vw,2.9rem); font-weight:700; letter-spacing:-.015em; }
+  h2 { font-size:clamp(1.3rem,3vw,1.65rem); font-weight:600; }
+  h3 { font-size:1.06rem; font-weight:600; }
+  p { margin:0; }
+
+  .eyebrow {
+    font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:.7rem;
+    font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:var(--accent);
+  }
+  .lead { font-size:1.18rem; color:var(--ink-soft); max-width:38rem; }
+
+  header.masthead {
+    display:flex; flex-direction:column; gap:.9rem;
+    border-bottom:2px solid var(--ink); padding-bottom:1.8rem;
+  }
+  .meta {
+    font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:.78rem;
+    color:var(--ink-soft); display:flex; flex-wrap:wrap; gap:.35rem 1.4rem;
+  }
+
+  section { display:flex; flex-direction:column; gap:1.2rem; }
+  .section-head { display:flex; flex-direction:column; gap:.4rem; }
+  .prose { max-width:40rem; display:flex; flex-direction:column; gap:.9rem; }
+
+  .path {
+    font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:.85rem;
+    background:var(--accent-soft); color:var(--accent);
+    padding:.12em .45em; border-radius:2px;
+  }
+  code {
+    font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:.88em;
+    background:var(--surface-alt); padding:.1em .35em; border-radius:2px;
+  }
+
+  /* Pasos numerados de la rutina */
+  ol.pasos { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:1.1rem; }
+  ol.pasos > li {
+    display:grid; grid-template-columns:2.4rem 1fr; gap:.25rem 1rem; align-items:baseline;
+  }
+  .paso-n {
+    font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:.85rem; font-weight:600;
+    color:var(--accent); border-top:2px solid var(--accent); padding-top:.35rem;
+  }
+  ol.pasos h3, ol.pasos p, ol.pasos .nota { grid-column:2; }
+  ol.pasos p { color:var(--ink-soft); max-width:38rem; }
+  .nota { font-size:.9rem; color:var(--ink-soft); }
+
+  /* Chips de estado */
+  .estados { display:flex; flex-wrap:wrap; gap:.5rem; }
+  .chip {
+    font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:.76rem;
+    padding:.25em .7em; border-radius:99px; border:1px solid var(--rule);
+    color:var(--ink-soft); background:var(--surface); white-space:nowrap;
+  }
+  .chip.azul  { color:var(--accent); border-color:var(--accent); background:var(--accent-soft); font-weight:600; }
+  .chip.verde { color:var(--accent); border-color:var(--accent); }
+  .chip.rojo  { color:var(--wrong);  border-color:var(--wrong); }
+
+  .scroller { overflow-x:auto; border:1px solid var(--rule); border-radius:3px; background:var(--surface); }
+  table { border-collapse:collapse; width:100%; font-size:.94rem; }
+  th,td { padding:.65rem .95rem; text-align:left; border-bottom:1px solid var(--rule); vertical-align:top; }
+  thead th {
+    font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:.68rem;
+    letter-spacing:.1em; text-transform:uppercase; color:var(--ink-soft);
+    background:var(--surface-alt); white-space:nowrap;
+  }
+  tbody tr:last-child td { border-bottom:none; }
+
+  .avisos { display:flex; flex-direction:column; gap:.9rem; }
+  .aviso {
+    background:var(--surface); border:1px solid var(--rule); border-radius:3px;
+    padding:1rem 1.2rem; display:flex; flex-direction:column; gap:.4rem;
+  }
+  .aviso .texto {
+    font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:.85rem;
+    color:var(--wrong);
+  }
+  .aviso .que { font-size:.95rem; }
+
+  .callout {
+    border-left:3px solid var(--accent); background:var(--surface);
+    padding:1rem 1.2rem; display:flex; flex-direction:column; gap:.5rem; max-width:42rem;
+  }
+  .callout.warn { border-left-color:var(--wrong); }
+
+  footer.closing {
+    border-top:1px solid var(--rule); padding-top:1.4rem;
+    font-size:.92rem; color:var(--ink-soft); max-width:40rem;
+  }
+  a { color:var(--accent); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+</style>
+
+<div class="page">
+
+  <header class="masthead">
+    <span class="eyebrow">Comisiones · Guía de operación</span>
+    <h1>Comisiones mes a mes</h1>
+    <p class="lead">Qué hacer cada nómina, qué significa cada aviso y dónde se configura cada cosa.</p>
+    <div class="meta">
+      <span>Recursos Humanos y Contabilidad</span>
+      <span>Empleados → Reportes</span>
+    </div>
+  </header>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">La idea</span>
+      <h2>El sistema decide qué se puede pagar; usted decide si se paga</h2>
+    </div>
+    <div class="prose">
+      <p>Antes había que revisar comisión por comisión si estaba lista. Ahora el sistema lo sabe: conoce si el cliente pagó, si la factura tiene su proyecto, si el concepto se agrupa por trimestres, y deja cada comisión en un estado que lo dice.</p>
+      <p>Su trabajo pasa a ser otro: <strong>lanzar el recálculo, mirar los avisos y liquidar lo que corresponde</strong>. Lo que tenga un problema no llegará a la nómina por sí solo, y le dirá por qué.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">Los estados</span>
+      <h2>Dónde está cada comisión</h2>
+    </div>
+    <div class="estados">
+      <span class="chip">Borrador</span>
+      <span class="chip">Por Cobrar</span>
+      <span class="chip azul">Por Liquidar</span>
+      <span class="chip verde">Liquidada</span>
+      <span class="chip">Cerrada</span>
+      <span class="chip">Fuera de Corte</span>
+      <span class="chip rojo">En Mora</span>
+    </div>
+    <div class="scroller">
+      <table>
+        <thead><tr><th style="width:22%">Estado</th><th>Qué significa</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Borrador</strong></td><td>Todavía no se puede calcular bien, o no se ha calculado. Nunca entra en nómina</td></tr>
+          <tr><td><strong>Por Cobrar</strong></td><td>Calculada, pero el cliente aún no ha pagado la factura</td></tr>
+          <tr><td><strong>Por Liquidar</strong></td><td><strong>La que le interesa.</strong> El cliente pagó y falta pagarle al comercial. Es la única en azul</td></tr>
+          <tr><td><strong>Liquidada</strong></td><td>Ya se le pagó al comercial</td></tr>
+          <tr><td><strong>Cerrada</strong></td><td>Además, el lote de nómina donde se pagó está cerrado</td></tr>
+          <tr><td><strong>Fuera de Corte</strong></td><td>Apartada a propósito. No entra en ningún recibo</td></tr>
+          <tr><td><strong>En Mora</strong></td><td>El cliente lleva meses sin pagar</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="nota">El color no cuenta el recorrido, dice si hay algo que hacer: <strong>azul es lo accionable ahora</strong>, gris lo que espera a otro, verde lo pagado, rojo lo que pide atención.</p>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">La rutina</span>
+      <h2>Cinco pasos, cada vez que toque nómina</h2>
+    </div>
+    <ol class="pasos">
+      <li>
+        <span class="paso-n">01</span>
+        <h3>Recalcular</h3>
+        <p><span class="path">Empleados → Reportes → Mantenimiento de comisiones</span> y elija la primera opción, <strong>Recalcular las comisiones en lote</strong>. Es la única que hace falta en el día a día.</p>
+        <p class="nota">Pone al día todas las comisiones, aparta las que no se pueden calcular todavía y suelta las que ya sí. Tarda unos segundos y le dice en pantalla qué hizo.</p>
+      </li>
+      <li>
+        <span class="paso-n">02</span>
+        <h3>Mirar lo que quedó pendiente</h3>
+        <p>Abra el <strong>Reporte de Comisiones</strong> y use el filtro <strong>Pendientes de liquidar</strong>: es lo cobrado al cliente y aún sin pagar al comercial.</p>
+        <p class="nota">Si prefiere ir por estado, el filtro <strong>Por Liquidar</strong> es equivalente.</p>
+      </li>
+      <li>
+        <span class="paso-n">03</span>
+        <h3>Revisar la columna Aviso</h3>
+        <p>Actívela desde el selector de columnas, arriba a la derecha de la lista. Cualquier comisión con texto ahí necesita una decisión antes de pagarse. Más abajo está qué significa cada uno.</p>
+      </li>
+      <li>
+        <span class="paso-n">04</span>
+        <h3>Sacar el reporte</h3>
+        <p><span class="path">Empleados → Reportes → Generar reporte de comisiones</span>. Se eligen periodo, compañía, empleado, departamento, cliente y situación, y sale en <strong>Excel o PDF</strong>.</p>
+        <p class="nota">Antes de generarlo le dice cuántas comisiones va a incluir, así que no salen documentos vacíos por error. Los criterios elegidos van impresos en la cabecera.</p>
+      </li>
+      <li>
+        <span class="paso-n">05</span>
+        <h3>Liquidar</h3>
+        <p>Seleccione las comisiones pagadas, <span class="path">Acciones → ⇄ Cambiar de estado</span>, ponga la fecha en que se pagó y pulse <strong>Marcar como liquidada</strong>.</p>
+        <p class="nota">La fecha es editable a propósito: al ponerse al día hay que poder registrar pagos de meses anteriores. Al marcarlas, dejan de entrar en los cálculos siguientes.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">Los avisos</span>
+      <h2>Qué le está diciendo el sistema</h2>
+    </div>
+    <div class="avisos">
+      <div class="aviso">
+        <span class="texto">«Se calculó sobre la venta entera…»</span>
+        <p class="que">La comisión es de hardware, que se paga sobre la ganancia, pero la factura no tiene asignado su proyecto y no hay costes que restar. El importe sale más alto de lo que toca.</p>
+        <p class="nota"><strong>Qué hacer:</strong> pulse el icono de enlace junto a la columna Factura, asigne el proyecto a la línea del equipo, y vuelva a lanzar el recálculo. Aviso a contabilidad: el proyecto tiene que estar también en las facturas del proveedor, o no habrá costes que restar.</p>
+      </div>
+      <div class="aviso">
+        <span class="texto">«No hay tarifa de … para estos productos…»</span>
+        <p class="que">Al comercial se le eligió un concepto que no tiene tarifa configurada para su departamento. Por eso la comisión sale en cero.</p>
+        <p class="nota"><strong>Qué hacer:</strong> en la pestaña Comisiones de la factura, cambie el concepto por uno de los que ofrece la columna Sugerencia y pulse <em>Compute</em>.</p>
+      </div>
+      <div class="aviso">
+        <span class="texto">«El tramo no encaja: … le corresponde …»</span>
+        <p class="que">El tramo de utilidad elegido no corresponde a la ganancia real del proyecto. El sistema le dice cuál sería el correcto.</p>
+        <p class="nota"><strong>Qué hacer:</strong> cambiar el concepto en la pestaña Comisiones de la factura y pulsar <em>Compute</em>. El sistema no lo cambia solo porque el porcentaje es una decisión de negocio.</p>
+      </div>
+      <div class="aviso">
+        <span class="texto">«Está en Borrador con el cálculo hecho…»</span>
+        <p class="que">Alguien la frenó a propósito, normalmente por falta del proyecto.</p>
+        <p class="nota"><strong>Qué hacer:</strong> corregir lo que falte y lanzar el recálculo, que la devuelve sola a su sitio.</p>
+      </div>
+      <div class="aviso">
+        <span class="texto">«Está en Borrador: todavía no se ha calculado…»</span>
+        <p class="que">Se añadió el comercial a la factura pero nunca se pulsó <em>Compute</em>.</p>
+        <p class="nota"><strong>Qué hacer:</strong> abrir la factura y pulsar <em>Compute</em>.</p>
+      </div>
+      <div class="aviso">
+        <span class="texto">«El cliente va por su año 1 y no corresponde…»</span>
+        <p class="que">El concepto elegido es de otro año de relación con el cliente.</p>
+        <p class="nota"><strong>Qué hacer:</strong> elegir el concepto del año que toca, que aparece en la columna Sugerencia.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">Deshacer</span>
+      <h2>Si se liquida algo por error</h2>
+    </div>
+    <div class="prose">
+      <p>Se seleccionan las comisiones, <span class="path">Acciones → ⇄ Cambiar de estado</span> y <strong>Devolver al estado anterior</strong>. Vuelven solas al estado que les corresponde según sus fechas, y salen del recibo de nómina para volver al circuito.</p>
+      <p>Hacen falta dos cosas: el permiso <strong>«Comisiones: corregir estado»</strong> y escribir un <strong>motivo</strong>, que queda firmado en cada comisión junto a su nombre y la fecha. Se puede consultar después en las columnas <em>Cambio manual por</em>, <em>Fecha del cambio manual</em> y <em>Motivo del cambio</em>.</p>
+    </div>
+    <div class="callout warn">
+      <p><strong>Cuando el lote ya está cerrado</strong>, ese dinero salió hacia el comercial. El asistente lo avisa en rojo y cuenta cuántas son. Devolverlas hará que entren otra vez en el próximo recibo: hágalo solo si el pago no llegó a salir.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">Configuración</span>
+      <h2>Dónde se ajusta cada cosa</h2>
+    </div>
+    <div class="scroller">
+      <table>
+        <thead><tr><th style="width:28%">Qué</th><th style="width:34%">Dónde</th><th>Para qué</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>Periodicidad de pago</strong></td>
+            <td>Comisiones → Parámetros → el concepto</td>
+            <td>En cuanto se cobre, bimestral, trimestral, cuatrimestral, semestral, anual, o cada N meses. Instalación, implementación y soporte van en trimestral: se pagan en enero, abril, julio y octubre</td>
+          </tr>
+          <tr>
+            <td><strong>Comisión mínima</strong></td>
+            <td>Producto → pestaña Comisiones</td>
+            <td>Suelo por comercial. Si a alguien le sale menos, cobra esa cantidad. En los conceptos repartidos entre el equipo, cada uno alcanza el mínimo</td>
+          </tr>
+          <tr>
+            <td><strong>Base de cálculo</strong></td>
+            <td>Producto → pestaña Comisiones</td>
+            <td><em>Base</em> calcula sobre lo facturado; <em>Margen del Proyecto</em>, sobre la ganancia. El hardware va por margen</td>
+          </tr>
+          <tr>
+            <td><strong>Tarifas y tramos</strong></td>
+            <td>Producto → pestaña Comisiones</td>
+            <td>El porcentaje de cada concepto y departamento</td>
+          </tr>
+          <tr>
+            <td><strong>Quién puede corregir estados</strong></td>
+            <td>Ajustes → Usuarios → pestaña de permisos</td>
+            <td>La casilla «Comisiones: corregir estado», en el bloque Otros</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="nota">Estas configuraciones cambian importes de comisión. Cualquiera de ellas conviene tratarla como un acuerdo con Contabilidad, no como un ajuste de pantalla.</p>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">Las demás operaciones</span>
+      <h2>Cuándo hace falta cada una</h2>
+    </div>
+    <div class="prose">
+      <p>En <strong>Mantenimiento de comisiones</strong> hay ocho operaciones. La primera es la del día a día; las otras siete se usan en casos concretos y todas explican en pantalla lo que hacen antes de ejecutarse.</p>
+    </div>
+    <div class="scroller">
+      <table>
+        <thead><tr><th style="width:44%">Operación</th><th>Cuándo</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Recalcular las comisiones en lote</strong></td><td>Cada nómina, y siempre que cambie una factura</td></tr>
+          <tr><td>Listar el hardware sin cuenta analítica</td><td>Para ver de un vistazo qué facturas les falta el proyecto</td></tr>
+          <tr><td>Pasar esas comisiones a Borrador</td><td>Rara vez: la primera operación ya lo hace</td></tr>
+          <tr><td>Calcular los conceptos de Utilidad sobre el margen</td><td>Una sola vez, al activar el cálculo por ganancia</td></tr>
+          <tr><td>Revisar el tramo de utilidad elegido</td><td>Después de la anterior, para repasar los tramos</td></tr>
+          <tr><td>Renumerar el periodo de los clientes</td><td>Si se anula o rectifica una factura antigua y la secuencia se descoloca</td></tr>
+          <tr><td>Actualizar las fechas de cobro</td><td>Si una comisión no pasa a Por Liquidar pese a estar cobrada</td></tr>
+          <tr><td>Poner al día los estados de liquidación</td><td>Una vez tras instalar, o si los estados quedaron descuadrados</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">Tres cuidados</span>
+      <h2>Lo que conviene tener presente</h2>
+    </div>
+    <div class="prose">
+      <p><strong>Recalcular aplica las tarifas de hoy.</strong> Una factura antigua puede cambiar de importe si sus tarifas se modificaron después. Todo cambio queda registrado con su valor anterior, así que siempre se puede saber qué pasó.</p>
+      <p><strong>Nunca hace falta pasar una factura a borrador</strong> para arreglar una comisión. El proyecto se puede asignar con la factura contabilizada, y devolverla a borrador rompería su conciliación con los pagos y su numeración electrónica.</p>
+      <p><strong>Una comisión sin aviso no es necesariamente correcta.</strong> El sistema detecta lo que puede comprobar: falta de proyecto, tarifas que no existen, tramos que no encajan. Lo que no puede saber es si el acuerdo con el comercial era otro.</p>
+    </div>
+  </section>
+
+  <footer class="closing">
+    <p>Si un importe no cuadra con lo que esperaba, el camino más rápido es abrir la cuenta analítica del proyecto y comparar su <strong>Margen bruto</strong> con la base de la comisión: tienen que coincidir. Si no coinciden, casi siempre falta el proyecto en alguna factura de proveedor.</p>
+  </footer>
+
+</div>

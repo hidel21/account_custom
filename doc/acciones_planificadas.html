@@ -1,0 +1,674 @@
+<title>Acciones planificadas de comisiones</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap">
+
+<style>
+  :root {
+    --paper:      #f4f6f7;
+    --surface:    #ffffff;
+    --sunk:       #eaeef0;
+    --line:       #d5dcdf;
+    --line-soft:  #e5eaec;
+    --ink:        #14191c;
+    --ink-soft:   #495459;
+    --ink-faint:  #6f7c82;
+    --on:         #1f6b60;
+    --on-bg:      #e3f0ed;
+    --manual:     #92561a;
+    --manual-bg:  #f6ebdf;
+    --alert:      #9c3520;
+    --alert-bg:   #f8e8e4;
+    --accent:     #1f6b60;
+
+    --f-display: "IBM Plex Serif", Georgia, "Times New Roman", serif;
+    --f-body:    "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-mono:    "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:      #12181a;
+      --surface:    #1a2225;
+      --sunk:       #212b2e;
+      --line:       #2f3d41;
+      --line-soft:  #263135;
+      --ink:        #e6edef;
+      --ink-soft:   #a8b6ba;
+      --ink-faint:  #7d8d92;
+      --on:         #6ec7b5;
+      --on-bg:      #17322e;
+      --manual:     #e0a86a;
+      --manual-bg:  #332616;
+      --alert:      #e89584;
+      --alert-bg:   #34201b;
+      --accent:     #6ec7b5;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper:      #12181a;
+    --surface:    #1a2225;
+    --sunk:       #212b2e;
+    --line:       #2f3d41;
+    --line-soft:  #263135;
+    --ink:        #e6edef;
+    --ink-soft:   #a8b6ba;
+    --ink-faint:  #7d8d92;
+    --on:         #6ec7b5;
+    --on-bg:      #17322e;
+    --manual:     #e0a86a;
+    --manual-bg:  #332616;
+    --alert:      #e89584;
+    --alert-bg:   #34201b;
+    --accent:     #6ec7b5;
+  }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--f-body);
+    font-size: 16.5px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 60rem;
+    margin: 0 auto;
+    padding: 3.5rem 1.5rem 6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 3.25rem;
+  }
+
+  /* ---------- cabecera ---------- */
+
+  .head { display: flex; flex-direction: column; gap: .9rem; }
+
+  .eyebrow {
+    font-family: var(--f-mono);
+    font-size: .72rem;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+
+  h1 {
+    font-family: var(--f-display);
+    font-weight: 600;
+    font-size: clamp(2rem, 5vw, 2.85rem);
+    line-height: 1.12;
+    letter-spacing: -.015em;
+    text-wrap: balance;
+    margin: 0;
+  }
+
+  .lede {
+    font-size: 1.1rem;
+    color: var(--ink-soft);
+    max-width: 62ch;
+    margin: 0;
+  }
+
+  /* ---------- secciones ---------- */
+
+  section { display: flex; flex-direction: column; gap: 1.15rem; }
+
+  h2 {
+    font-family: var(--f-display);
+    font-weight: 600;
+    font-size: 1.42rem;
+    letter-spacing: -.01em;
+    text-wrap: balance;
+    margin: 0;
+    padding-bottom: .55rem;
+    border-bottom: 2px solid var(--line);
+  }
+
+  h3 {
+    font-family: var(--f-body);
+    font-weight: 600;
+    font-size: 1rem;
+    margin: 0;
+  }
+
+  p { margin: 0; max-width: 68ch; }
+  p + p { margin-top: .75rem; }
+
+  a { color: var(--accent); text-underline-offset: .18em; }
+  a:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+
+  code, .mono { font-family: var(--f-mono); font-size: .875em; }
+
+  code {
+    background: var(--sunk);
+    border: 1px solid var(--line-soft);
+    border-radius: 3px;
+    padding: .08em .34em;
+  }
+
+  .path {
+    font-family: var(--f-mono);
+    font-size: .84rem;
+    color: var(--ink-soft);
+    background: var(--sunk);
+    border: 1px solid var(--line-soft);
+    border-radius: 4px;
+    padding: .5rem .7rem;
+    display: inline-block;
+  }
+
+  /* ---------- chips de estado ---------- */
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .4em;
+    font-family: var(--f-mono);
+    font-size: .7rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    padding: .2em .6em;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .chip::before {
+    content: "";
+    width: .45em; height: .45em;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .chip-on     { color: var(--on);     background: var(--on-bg); }
+  .chip-manual { color: var(--manual); background: var(--manual-bg); }
+
+  /* ---------- tabla de inventario ---------- */
+
+  .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+
+  table { border-collapse: collapse; width: 100%; font-size: .93rem; }
+
+  th {
+    text-align: left;
+    font-family: var(--f-mono);
+    font-weight: 500;
+    font-size: .7rem;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    padding: .8rem 1rem;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+
+  td {
+    padding: .8rem 1rem;
+    border-bottom: 1px solid var(--line-soft);
+    vertical-align: top;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  td.name { font-weight: 500; min-width: 20rem; }
+  td.why { color: var(--ink-soft); min-width: 22rem; }
+  td.st { white-space: nowrap; }
+
+  /* ---------- pasos numerados ---------- */
+
+  ol.steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1.4rem;
+    counter-reset: paso;
+  }
+
+  ol.steps > li {
+    counter-increment: paso;
+    display: grid;
+    grid-template-columns: 2.4rem 1fr;
+    gap: 0 1rem;
+    align-items: start;
+  }
+
+  ol.steps > li::before {
+    content: counter(paso);
+    font-family: var(--f-mono);
+    font-size: .85rem;
+    font-weight: 500;
+    color: var(--accent);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    width: 2.05rem; height: 2.05rem;
+    display: grid;
+    place-items: center;
+    margin-top: -.15rem;
+  }
+
+  ol.steps .body { display: flex; flex-direction: column; gap: .45rem; }
+  ol.steps .body p { font-size: .96rem; color: var(--ink-soft); }
+  ol.steps .body p strong { color: var(--ink); font-weight: 600; }
+
+  li.pausa::before {
+    content: "·";
+    color: var(--manual);
+    font-size: 1.6rem;
+    line-height: 1;
+    border-style: dashed;
+  }
+
+  /* ---------- avisos ---------- */
+
+  .note {
+    border-left: 3px solid var(--line);
+    background: var(--surface);
+    padding: .85rem 1.1rem;
+    border-radius: 0 5px 5px 0;
+    font-size: .93rem;
+    color: var(--ink-soft);
+  }
+  .note strong { color: var(--ink); }
+  .note.warn { border-left-color: var(--alert); background: var(--alert-bg); }
+  .note.warn strong { color: var(--alert); }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 1.1rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+  }
+  .card p { font-size: .92rem; color: var(--ink-soft); }
+
+  ul.plain { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: .5rem; }
+  ul.plain li { color: var(--ink-soft); font-size: .96rem; }
+  ul.plain li strong { color: var(--ink); font-weight: 600; }
+
+  footer {
+    border-top: 1px solid var(--line);
+    padding-top: 1.2rem;
+    font-family: var(--f-mono);
+    font-size: .76rem;
+    color: var(--ink-faint);
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem 1.5rem;
+  }
+
+  @media (max-width: 600px) {
+    .wrap { padding: 2.5rem 1.1rem 4rem; gap: 2.5rem; }
+    ol.steps > li { grid-template-columns: 1.9rem 1fr; gap: 0 .75rem; }
+    ol.steps > li::before { width: 1.7rem; height: 1.7rem; font-size: .78rem; }
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="head">
+    <div class="eyebrow">Odoo 18 · account_custom · custom_payroll</div>
+    <h1>Acciones planificadas de comisiones</h1>
+    <p class="lede">Once acciones, y solo dos deben quedarse encendidas. Las otras nueve son
+      operaciones de mantenimiento: se lanzan a mano, cuando hace falta, en un orden que sí
+      importa. Esto es qué encender, en qué orden lanzar el resto y cómo saber que salió bien.</p>
+  </header>
+
+  <!-- ============ ANTES DE EMPEZAR ============ -->
+  <section>
+    <h2>Antes de empezar</h2>
+
+    <div class="cards">
+      <div class="card">
+        <h3>Modo desarrollador</h3>
+        <p>Hace falta para ver el menú <em>Técnico</em>. Se activa en
+          <span class="mono">Ajustes → Ajustes generales</span>, al final de la página,
+          en «Activar el modo desarrollador».</p>
+      </div>
+      <div class="card">
+        <h3>El servidor ejecuta crons</h3>
+        <p>En <code>odoo.conf</code>, <code>max_cron_threads</code> tiene que ser mayor que
+          cero. Si está en 0 ninguna acción automática se ejecuta jamás, aunque figure como
+          activa. Aquí está en <strong>2</strong>.</p>
+      </div>
+      <div class="card">
+        <h3>Salida a internet</h3>
+        <p>Las tasas se consultan al Banco Central Europeo, al Banco de la República y a la
+          tasa oficial del BCV. Sin salida, esa acción falla y lo deja escrito en el log.</p>
+      </div>
+      <div class="card">
+        <h3>Copia de seguridad</h3>
+        <p>Antes de la puesta en marcha. Varias de estas operaciones mueven importes de
+          muchas facturas a la vez, y algunas no se deshacen solas.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ LAS DOS PUERTAS ============ -->
+  <section>
+    <h2>Dos formas de lanzarlas</h2>
+
+    <p>Son las mismas operaciones por dos puertas distintas. La diferencia está en quién
+      entra por cada una.</p>
+
+    <div class="cards">
+      <div class="card">
+        <h3>El asistente — para las analistas</h3>
+        <div class="path">Employees → Reporting → Mantenimiento de comisiones</div>
+        <p>Ocho operaciones en una lista. Al elegir una, <strong>explica qué va a hacer antes
+          de hacerlo</strong>, y al terminar dice cuántos registros tocó. No hace falta abrir el
+          log ni saber qué es un cron.</p>
+        <p>Visible solo para responsables de nómina y de contabilidad.</p>
+      </div>
+      <div class="card">
+        <h3>Acciones planificadas — para el administrador</h3>
+        <div class="path">Ajustes → Técnico → Automatización → Acciones planificadas</div>
+        <p>La lista completa, incluidas las dos que el asistente no ofrece. Es la única puerta
+          donde se <strong>activa o desactiva</strong> una acción y se cambia su frecuencia.
+          Para lanzarla en el momento: botón <strong>Ejecutar manualmente</strong>.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ESTADO QUE DEBE QUEDAR ============ -->
+  <section>
+    <h2>El estado en que deben quedar</h2>
+
+    <p>Esta es la configuración correcta en producción. Todo lo que no esté marcado como
+      permanente debe quedar <strong>desactivado</strong>: no porque no sirva, sino porque
+      ninguna de esas operaciones debe correr sola de madrugada moviendo importes que nadie
+      va a mirar hasta el mes siguiente.</p>
+
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Acción planificada</th>
+            <th>Estado</th>
+            <th>Por qué</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="name">Tasas: actualizar todas las monedas</td>
+            <td class="st"><span class="chip chip-on">Activa · diaria</span></td>
+            <td class="why">Rehace los últimos siete días de todas las monedas en uso, en todas
+              las compañías. Solo escribe lo que falta, así que un día caído se recupera solo al
+              siguiente. Sin ella, una factura en pesos mexicanos o en bolívares se queda sin
+              tasa con la que convertir la comisión.</td>
+          </tr>
+          <tr>
+            <td class="name">Comisiones: actualizar fechas de cobro</td>
+            <td class="st"><span class="chip chip-on">Activa · diaria</span></td>
+            <td class="why">La única del bloque de comisiones que conviene dejar encendida: no
+              toca importes ni estados, solo propaga la fecha en que el cliente pagó, de la que
+              depende que una comisión aparezca como lista para pagar. <strong>Hoy está
+              desactivada</strong>; actívela.</td>
+          </tr>
+          <tr>
+            <td class="name">Monedas: puesta al día (bolívar, histórico y comisiones)</td>
+            <td class="st"><span class="chip chip-manual">A mano · una vez</span></td>
+            <td class="why">La puesta en marcha del cálculo multimoneda. Se lanza una vez y se
+              deja apagada.</td>
+          </tr>
+          <tr>
+            <td class="name">Tasas: cargar el histórico de cambio</td>
+            <td class="st"><span class="chip chip-manual">A mano · una vez</span></td>
+            <td class="why">Va dentro de la anterior. Suelta solo si hiciera falta recargar el
+              histórico por separado.</td>
+          </tr>
+          <tr>
+            <td class="name">Comisiones: calcular los conceptos de Utilidad sobre el margen</td>
+            <td class="st"><span class="chip chip-manual">A mano · una vez</span></td>
+            <td class="why">Alinea cada regla de comisión con lo que dice su propio concepto.
+              Lanzarla dos veces no hace daño: la segunda no encuentra nada que cambiar.</td>
+          </tr>
+          <tr>
+            <td class="name">Comisiones: recalcular en lote</td>
+            <td class="st"><span class="chip chip-manual">A mano · cuando cambie algo</span></td>
+            <td class="why">La operación de cabecera. <strong>Aplica las tarifas de hoy</strong>,
+              así que un importe antiguo puede moverse. Nunca en automático.</td>
+          </tr>
+          <tr>
+            <td class="name">Comisiones: hardware sin cuenta analítica</td>
+            <td class="st"><span class="chip chip-manual">A mano</span></td>
+            <td class="why">Solo mira e informa. No cambia nada.</td>
+          </tr>
+          <tr>
+            <td class="name">Comisiones: a Borrador las que esperan cuenta analítica</td>
+            <td class="st"><span class="chip chip-manual">A mano</span></td>
+            <td class="why">Frena el cálculo, no la factura. Toca las comisiones; la factura
+              sigue contabilizada y conciliada.</td>
+          </tr>
+          <tr>
+            <td class="name">Comisiones: revisar el tramo de utilidad elegido</td>
+            <td class="st"><span class="chip chip-manual">A mano</span></td>
+            <td class="why">Solo informa. Deja la lista de las que hay que repasar a mano,
+              porque elegir tramo es una decisión de negocio.</td>
+          </tr>
+          <tr>
+            <td class="name">Comisiones: renumerar el periodo de los clientes</td>
+            <td class="st"><span class="chip chip-manual">A mano</span></td>
+            <td class="why">Cuando se anula o rectifica una factura antigua y la cuenta de
+              periodos se descoloca. <strong>Tiene una condición previa</strong>, más abajo.</td>
+          </tr>
+          <tr>
+            <td class="name">Comisiones: poner al día estados de liquidación</td>
+            <td class="st"><span class="chip chip-manual">A mano</span></td>
+            <td class="why">De <code>custom_payroll</code>, y la única que no está en el
+              asistente. Para cuando quedan comisiones dentro de un lote ya pagado sin marcar
+              como liquidadas.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ LA PUESTA EN MARCHA ============ -->
+  <section>
+    <h2>La puesta en marcha, en orden</h2>
+
+    <p>Este orden no es una sugerencia. Cada paso deja el terreno preparado para el
+      siguiente: si se recalcula antes de cambiar la base de cálculo, se recalcula sobre lo
+      viejo y hay que volver a empezar. Todo desde el asistente, salvo donde se indique.</p>
+
+    <ol class="steps">
+      <li>
+        <div class="body">
+          <h3>Activar las dos permanentes</h3>
+          <p>En <span class="mono">Ajustes → Técnico → Acciones planificadas</span>, comprobar
+            que <strong>Tasas: actualizar todas las monedas</strong> está activa, y activar
+            <strong>Comisiones: actualizar fechas de cobro</strong>. Es lo único que se toca en
+            esa pantalla.</p>
+        </div>
+      </li>
+
+      <li>
+        <div class="body">
+          <h3>Poner al día las monedas y sus tasas</h3>
+          <p>Migra el bolívar de VEF a VES, trae el histórico de todas las monedas desde enero
+            de 2024 y rehace la conversión de las comisiones no liquidadas. Tarda unos minutos y
+            necesita internet.</p>
+          <p>Lo que debe salir: la migración hecha o «ya estaba», varios miles de tasas nuevas
+            y las comisiones reconvertidas. <strong>Los avisos de «conversión a revisar» deben
+            quedar en cero.</strong></p>
+        </div>
+      </li>
+
+      <li>
+        <div class="body">
+          <h3>Calcular los conceptos de Utilidad sobre el margen</h3>
+          <p>Pasa las reglas que se llaman por la utilidad a calcularse sobre el margen del
+            proyecto —lo facturado menos lo que costó— en vez de sobre la venta entera, y
+            recalcula las facturas afectadas.</p>
+        </div>
+      </li>
+
+      <li>
+        <div class="body">
+          <h3>Listar el hardware sin cuenta analítica</h3>
+          <p>No cambia nada: deja la lista de facturas que cobran sobre el margen y no tienen
+            proyecto asignado. Sin proyecto no hay costes que restar y la comisión sale más alta
+            de lo que toca.</p>
+        </div>
+      </li>
+
+      <li>
+        <div class="body">
+          <h3>Pasar esas comisiones a Borrador</h3>
+          <p>Para que no se liquiden con un importe que todavía no es bueno. Las facturas no se
+            tocan. Solo frena los conceptos que dependen del margen; si encuentra en Borrador
+            comisiones de licenciamiento, instalación o soporte, las saca de ahí.</p>
+        </div>
+      </li>
+
+      <li class="pausa">
+        <div class="body">
+          <h3>Aquí para el proceso: hay que asignar las cuentas analíticas</h3>
+          <p>Es trabajo humano y no lo hace ninguna acción planificada. Hasta que las facturas
+            de la lista del paso 4 tengan su proyecto, el paso siguiente no puede dar el importe
+            correcto.</p>
+        </div>
+      </li>
+
+      <li>
+        <div class="body">
+          <h3>Recalcular las comisiones en lote</h3>
+          <p>Recalcula todo y deja cada comisión en su sitio: saca de Borrador lo que ya se
+            puede calcular y manda a Borrador lo que sigue sin proyecto. Se salta enteras las
+            Liquidadas y las Cerradas, porque ese dinero ya salió.</p>
+          <p class="mono" style="font-size:.85rem">Cada cambio queda registrado con su valor anterior.</p>
+        </div>
+      </li>
+
+      <li>
+        <div class="body">
+          <h3>Revisar el tramo de utilidad elegido</h3>
+          <p>Solo informa. Al pasar la base a margen, el tramo que tenía la factura puede dejar
+            de encajar: un proyecto que factura 86 millones con 41 de utilidad ya no está en
+            «50-100M». La lista que salga se corrige a mano, factura por factura.</p>
+        </div>
+      </li>
+
+      <li>
+        <div class="body">
+          <h3>Renumerar el periodo de los clientes</h3>
+          <p><strong>Condición previa:</strong> al menos un parámetro de comisión tiene que
+            tener marcado «Cuenta para el periodo». Si ninguno lo tiene, la operación recorre
+            todo y deja las secuencias en cero — que es exactamente lo que se vio en producción.
+            El asistente ya lo dice cuando pasa.</p>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ============ DESPUÉS ============ -->
+  <section>
+    <h2>Después, cuándo lanzar cada una</h2>
+
+    <p>Con la puesta en marcha hecha, estas operaciones se lanzan por un motivo, no por
+      calendario.</p>
+
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>Si pasa esto</th><th>Lance esto</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="name">Se corrigió, anuló o rectificó una factura</td>
+            <td class="why">Recalcular las comisiones en lote</td>
+          </tr>
+          <tr>
+            <td class="name">Llegó documentación de un proveedor y cambió el coste del proyecto</td>
+            <td class="why">Recalcular las comisiones en lote</td>
+          </tr>
+          <tr>
+            <td class="name">Se acaban de asignar cuentas analíticas a facturas de hardware</td>
+            <td class="why">Recalcular en lote, y después revisar el tramo de utilidad</td>
+          </tr>
+          <tr>
+            <td class="name">Se cambió una tarifa o un porcentaje en los parámetros</td>
+            <td class="why">Recalcular en lote — sabiendo que se aplica también a lo antiguo</td>
+          </tr>
+          <tr>
+            <td class="name">Una comisión de un lote ya pagado sigue sin aparecer como liquidada</td>
+            <td class="why">Comisiones: poner al día estados de liquidación <span class="mono">(solo desde Acciones planificadas)</span></td>
+          </tr>
+          <tr>
+            <td class="name">Se activó una moneda nueva o se empieza a facturar en otro país</td>
+            <td class="why">Nada: la acción diaria la recoge sola desde el día siguiente. Para
+              tener el histórico, «Poner al día las monedas y sus tasas».</td>
+          </tr>
+          <tr>
+            <td class="name">Una comisión aparece con «conversión a revisar»</td>
+            <td class="why">Poner al día las monedas y sus tasas</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ COMPROBAR ============ -->
+  <section>
+    <h2>Cómo saber que salió bien</h2>
+
+    <ul class="plain">
+      <li><strong>Desde el asistente.</strong> Al terminar sale un resumen con lo que hizo:
+        cuántas comisiones cambió, cuántas tasas trajo, qué se quedó fuera y por qué. Si dice
+        que no encontró nada, eso también es una respuesta válida — significa que ya estaba
+        hecho.</li>
+      <li><strong>Las tasas.</strong> En <span class="mono">Contabilidad → Configuración →
+        Monedas</span>, abrir una moneda y mirar la pestaña de tasas: la última debe ser de
+        hoy o de ayer. Compruébelo en las cinco que están activas, no solo en una.</li>
+      <li><strong>Las comisiones.</strong> En el reporte de comisiones, el aviso de conversión
+        debe estar en cero, y ninguna comisión no liquidada debe quedar sin importe en la
+        moneda de pago del comercial.</li>
+      <li><strong>Si algo falló.</strong> En la ficha de la acción planificada, el campo
+        <em>Próxima ejecución</em> no avanza cuando la ejecución revienta. El motivo se escribe
+        entero en el log del servidor, <span class="mono">logs/odoo.log</span>.</li>
+    </ul>
+  </section>
+
+  <!-- ============ LO QUE NO ============ -->
+  <section>
+    <h2>Cuatro cosas que no hay que hacer</h2>
+
+    <div class="note warn">
+      <strong>No activar las de mantenimiento para que corran solas.</strong> «Recalcular en
+      lote» aplica las tarifas de hoy a facturas antiguas. Corriendo cada noche sin que nadie
+      mire, cambiaría importes ya revisados y nadie se enteraría hasta el cierre.
+    </div>
+
+    <div class="note">
+      <strong>No lanzar un recálculo con una liquidación a medias.</strong> Las Liquidadas y
+      Cerradas están protegidas, pero todo lo que esté un paso antes sí se mueve. Primero se
+      cierra el lote, después se recalcula.
+    </div>
+
+    <div class="note">
+      <strong>No cambiar la frecuencia de la acción de tasas a algo más largo que un día.</strong>
+      Rehace una ventana de siete días; separarlas más deja huecos que ya no se rellenan solos.
+    </div>
+
+    <div class="note">
+      <strong>No borrar ni renombrar estas acciones desde la interfaz.</strong> Vienen definidas
+      en el módulo: la próxima actualización las recrea, y quedan duplicadas.
+    </div>
+  </section>
+
+  <footer>
+    <span>account_custom 18.0.3.3.0</span>
+    <span>custom_payroll 18.0.1.11.0</span>
+    <span>Odoo 18 Enterprise · OV18_INTELLIDM</span>
+    <span>Hidelberg Martinez</span>
+  </footer>
+
+</div>

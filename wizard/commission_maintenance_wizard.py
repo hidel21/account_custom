@@ -109,6 +109,25 @@ class CommissionMaintenanceWizard(models.TransientModel):
                 "antigua y la cuenta se descoloca.",
             },
             {
+                "key": "monedas",
+                "name": "Poner al día las monedas y sus tasas",
+                "help": "La puesta en marcha del cálculo en varias monedas. "
+                "Hace tres cosas seguidas, en el único orden en que "
+                "funcionan:\n\n"
+                "1. Migra el bolívar de VEF a VES, si todavía está como VEF. "
+                "No cambia ningún importe: los asientos siguen valiendo lo "
+                "mismo, cambia la etiqueta de la moneda.\n"
+                "2. Trae el histórico de tasas de cambio de todas las monedas "
+                "en uso, desde enero de 2024.\n"
+                "3. Rehace la conversión de las comisiones no liquidadas, que "
+                "hasta entonces no tenían tasa con la que convertirse.\n\n"
+                "Repetible: la migración no hace nada si ya está hecha, el "
+                "histórico no reescribe lo que ya está y el recálculo llega "
+                "siempre al mismo resultado.\n\n"
+                "Necesita salida a internet: consulta el Banco Central "
+                "Europeo, el Banco de la República y la tasa oficial del BCV.",
+            },
+            {
                 "key": "collection",
                 "name": "Actualizar las fechas de cobro",
                 "help": "Repasa los pagos registrados y pone al día la fecha en "
@@ -340,11 +359,67 @@ class CommissionMaintenanceWizard(models.TransientModel):
                 )
         return "\n".join(lineas)
 
+    def _run_monedas(self):
+        res = self.env["res.currency.rate"]._cron_puesta_al_dia_monedas()
+        bolivar = res.get("bolivar") or {}
+        lineas = []
+        if bolivar.get("estado") == "migrado":
+            lineas.append(
+                "Bolívar migrado a VES. Los %s asiento(s) contables conservan "
+                "sus importes: solo cambia la etiqueta de la moneda."
+                % bolivar.get("asientos", 0)
+            )
+        else:
+            lineas.append("El bolívar ya estaba en VES, no había nada que migrar.")
+        lineas += [
+            "%s tasa(s) de cambio nuevas." % res.get("tasas", 0),
+            "%s comisión(es) reconvertidas a la moneda de su comercial."
+            % res.get("comisiones", 0),
+        ]
+
+        if res.get("archivadas"):
+            lineas += [
+                "",
+                "Ojo: %s está(n) archivada(s) y hay facturas en esa moneda. Se "
+                "le(s) han cargado las tasas igual, pero para poder facturar "
+                "hay que activarla(s) en Contabilidad → Configuración → "
+                "Divisas." % ", ".join(res["archivadas"]),
+            ]
+
+        Comision = self.env["invoice.commission.line"]
+        pendientes = Comision.search_count([("conversion_warning", "!=", False)])
+        lineas += [
+            "",
+            (
+                "Ninguna comisión queda con la conversión en duda."
+                if not pendientes
+                else "Quedan %s comisión(es) marcadas «Conversión a revisar». "
+                "Están en el Reporte de Comisiones, con ese filtro." % pendientes
+            ),
+        ]
+        return "\n".join(lineas)
+
     def _run_periods(self):
-        self.env["account.move"]._cron_recompute_commission_periods()
+        res = self.env["account.move"]._cron_recompute_commission_periods() or {}
+        if not res.get("tarifas_marcadas"):
+            return (
+                "No se ha numerado nada, y el motivo es de configuración: "
+                "ninguna tarifa está marcada como «Cuenta para el periodo».\n\n"
+                "La secuencia es el número de orden de una factura entre las "
+                "del mismo cliente que llevan licenciamiento, así que sin saber "
+                "qué tarifas cuentan no hay nada que numerar y todas se quedan "
+                "en cero.\n\n"
+                "Se arregla en Comisiones → Parámetros: marque la casilla "
+                "«Cuenta para el periodo» en las tarifas de licenciamiento y "
+                "vuelva a lanzar esta operación."
+            )
         return (
-            "Periodos y secuencias renumerados. Se ven en las columnas Periodo "
-            "y Secuencia del Reporte de Comisiones."
+            "Renumerados %s periodo(s) sobre %s tarifa(s) marcadas como "
+            "«Cuenta para el periodo».\n"
+            "%s factura(s) tienen ya un número de secuencia.\n\n"
+            "Se ven en las columnas Periodo y Secuencia del Reporte de "
+            "Comisiones."
+            % (res.get("facturas", 0), res["tarifas_marcadas"], res.get("numeradas", 0))
         )
 
     def _run_collection(self):
