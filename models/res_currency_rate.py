@@ -17,6 +17,10 @@ ECB_HISTORICO = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml"
 # El peso colombiano viene de la TRM del Banco de la República, publicada como
 # datos abiertos del Estado colombiano.
 TRM_HISTORICO = "https://www.datos.gov.co/resource/32sa-8pi3.json"
+# El bolívar tampoco lo publica el BCE. dolarapi.com sirve la serie de la tasa
+# oficial del BCV desde enero de 2023, en JSON y sin clave.
+VES_HISTORICO = "https://ve.dolarapi.com/v1/historicos/dolares"
+VES_FUENTE = "oficial"
 
 
 class ResCurrencyRate(models.Model):
@@ -42,14 +46,18 @@ class ResCurrencyRate(models.Model):
         serie: la misma tasa entre dólar y peso se escribe distinta según desde
         dónde se mire.
         """
-        existentes = set(
-            self.search(
+        # Las fechas guardadas vienen como objetos date y las de la serie como
+        # texto. Sin igualar el formato, la comprobación de duplicados no
+        # detecta nada y la base rechaza la inserción.
+        existentes = {
+            fields.Date.to_string(fecha)
+            for fecha in self.search(
                 [
                     ("currency_id", "=", moneda.id),
                     ("company_id", "=", company.id),
                 ]
             ).mapped("name")
-        )
+        }
         nuevas = [
             {
                 "currency_id": moneda.id,
@@ -100,6 +108,24 @@ class ResCurrencyRate(models.Model):
                 series.setdefault(m.group(1), {})[fecha] = float(m.group(2))
         return series
 
+    def _serie_ves(self, desde):
+        """Serie diaria del bolívar: bolívares por dólar, tasa oficial del BCV.
+
+        La API devuelve también el mercado paralelo. Para nóminas se usa la
+        oficial, que es la que reconoce la contabilidad.
+        """
+        respuesta = requests.get(VES_HISTORICO, timeout=60)
+        respuesta.raise_for_status()
+        serie = {}
+        for fila in respuesta.json():
+            if fila.get("fuente") != VES_FUENTE:
+                continue
+            fecha = (fila.get("fecha") or "")[:10]
+            promedio = fila.get("promedio")
+            if fecha >= desde and promedio:
+                serie[fecha] = float(promedio)
+        return serie
+
     def _serie_trm(self, desde):
         """Serie diaria de la TRM colombiana: pesos por dólar."""
         respuesta = requests.get(
@@ -123,8 +149,7 @@ class ResCurrencyRate(models.Model):
 
         Se apoya en dos fuentes porque ninguna cubre todo: el Banco Central
         Europeo para las monedas internacionales y la TRM del Banco de la
-        República para el peso colombiano. El bolívar no tiene serie histórica
-        pública accesible, así que esa se construye día a día con el proveedor
+        República para el peso colombiano, y dolarapi.com para la tasa oficial
         del BCV.
 
         Es repetible: lo que ya está guardado no se vuelve a escribir.
@@ -144,22 +169,31 @@ class ResCurrencyRate(models.Model):
 
         ecb = self._serie_ecb(desde)
         trm = self._serie_trm(desde)
+        ves = self._serie_ves(desde)
         _logger.info(
-            "account_custom: el BCE trajo %s moneda(s) y la TRM %s día(s).",
+            "account_custom: el BCE trajo %s moneda(s), la TRM %s día(s) y el "
+            "bolívar %s día(s).",
             len(ecb),
             len(trm),
+            len(ves),
         )
 
         # Todo se lleva primero a «euros por unidad», que es la base del BCE, y
         # desde ahí a la moneda de cada compañía. El peso colombiano entra por
         # la TRM pasando por el dólar, que sí publica el BCE.
         por_euro = dict(ecb)
-        if trm and "USD" in ecb:
-            por_euro["COP"] = {
-                fecha: ecb["USD"][fecha] * pesos
-                for fecha, pesos in trm.items()
-                if fecha in ecb["USD"]
-            }
+        if "USD" in ecb:
+            # Tanto el peso colombiano como el bolívar se publican contra el
+            # dólar, así que se pasan a euros multiplicando por la serie del
+            # dólar, que el BCE sí trae.
+            for codigo, serie_usd in (("COP", trm), ("VES", ves)):
+                if not serie_usd:
+                    continue
+                por_euro[codigo] = {
+                    fecha: ecb["USD"][fecha] * valor
+                    for fecha, valor in serie_usd.items()
+                    if fecha in ecb["USD"]
+                }
 
         creadas = 0
         for company in companias:
