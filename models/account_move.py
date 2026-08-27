@@ -244,7 +244,15 @@ class AccountMove(models.Model):
             len(lines),
             len(details),
         )
-        return len(moves)
+        return {
+            "facturas": len(moves),
+            "lineas": len(lines),
+            "detalles": len(details),
+            "tarifas_marcadas": len(self._period_product_templates()),
+            "numeradas": self.env["account.move"].search_count(
+                [("commission_sequence", ">", 0)]
+            ),
+        }
 
     @api.model
     def _cron_sync_commission_collection(self):

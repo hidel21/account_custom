@@ -341,10 +341,26 @@ class CommissionMaintenanceWizard(models.TransientModel):
         return "\n".join(lineas)
 
     def _run_periods(self):
-        self.env["account.move"]._cron_recompute_commission_periods()
+        res = self.env["account.move"]._cron_recompute_commission_periods() or {}
+        if not res.get("tarifas_marcadas"):
+            return (
+                "No se ha numerado nada, y el motivo es de configuración: "
+                "ninguna tarifa está marcada como «Cuenta para el periodo».\n\n"
+                "La secuencia es el número de orden de una factura entre las "
+                "del mismo cliente que llevan licenciamiento, así que sin saber "
+                "qué tarifas cuentan no hay nada que numerar y todas se quedan "
+                "en cero.\n\n"
+                "Se arregla en Comisiones → Parámetros: marque la casilla "
+                "«Cuenta para el periodo» en las tarifas de licenciamiento y "
+                "vuelva a lanzar esta operación."
+            )
         return (
-            "Periodos y secuencias renumerados. Se ven en las columnas Periodo "
-            "y Secuencia del Reporte de Comisiones."
+            "Renumerados %s periodo(s) sobre %s tarifa(s) marcadas como "
+            "«Cuenta para el periodo».\n"
+            "%s factura(s) tienen ya un número de secuencia.\n\n"
+            "Se ven en las columnas Periodo y Secuencia del Reporte de "
+            "Comisiones."
+            % (res.get("facturas", 0), res["tarifas_marcadas"], res.get("numeradas", 0))
         )
 
     def _run_collection(self):

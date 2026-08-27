@@ -4,7 +4,7 @@ import re
 
 import requests
 
-from odoo import _, fields, models
+from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
@@ -85,3 +85,74 @@ class ResCompany(models.Model):
             "USD": (1.0, fecha),
             "VES": (bolivares_por_dolar, fecha),
         }
+
+    @api.model
+    def migrar_bolivar_a_ves(self):
+        """Pasa la contabilidad venezolana de VEF a VES sin tocar los asientos.
+
+        **Por qué no se hace por el camino obvio.** Cambiar
+        ``company.currency_id`` está prohibido por Odoo en cuanto hay apuntes
+        contables, y con razón: cambiar de registro de moneda no reconvierte los
+        importes, solo cambia con qué unidad se leen. Mil bolívares fuertes
+        pasarían a leerse como mil bolívares, que es otra cantidad.
+
+        **Lo que se hace en su lugar.** Los importes que hay en la base ya son
+        bolívares actuales; lo que está mal es la etiqueta, heredada de cuando
+        se creó la compañía. Así que se renombra el registro de moneda que ya
+        está en uso —mismo id, mismos asientos, mismos importes— y se aparta el
+        registro VES vacío que Odoo trae de fábrica.
+
+        No se pone en ningún menú a propósito: es una operación de una vez, con
+        copia de seguridad delante. Se lanza desde el intérprete:
+
+            env['res.company'].migrar_bolivar_a_ves()
+
+        Devuelve un resumen de lo que hizo. Si ya está migrado, no hace nada.
+        """
+        Moneda = self.env["res.currency"].with_context(active_test=False)
+        vef = Moneda.search([("name", "=", "VEF")], limit=1)
+        if not vef:
+            return {"estado": "ya migrado o no aplica", "cambios": 0}
+
+        asientos = self.env["account.move"].search_count(
+            [("currency_id", "=", vef.id)]
+        )
+        ves_vacio = Moneda.search([("name", "=", "VES")], limit=1)
+
+        if ves_vacio:
+            if self.env["account.move"].search_count(
+                [("currency_id", "=", ves_vacio.id)]
+            ):
+                raise UserError(
+                    _(
+                        "Hay asientos contables en las dos monedas, VEF y VES. "
+                        "Fusionarlas no es un renombrado: hay que decidir qué "
+                        "hacer con cada asiento. Esta operación no sigue."
+                    )
+                )
+            # Las tasas ya cargadas en el registro vacío se llevan al que se
+            # queda, para no perderlas.
+            self.env["res.currency.rate"].search(
+                [("currency_id", "=", ves_vacio.id)]
+            ).currency_id = vef.id
+            # El nombre está limitado a tres caracteres, así que el registro
+            # que se aparta necesita un código corto que no choque.
+            ves_vacio.write({"name": "VZ0", "active": False})
+            self.env.flush_all()
+
+        vef.write(
+            {
+                "name": "VES",
+                "symbol": "Bs",
+                "currency_unit_label": "Bolívar",
+                "active": True,
+            }
+        )
+        self.env.flush_all()
+
+        _logger.info(
+            "account_custom: bolívar migrado a VES. %s asiento(s) conservan sus "
+            "importes; solo cambia la etiqueta de la moneda.",
+            asientos,
+        )
+        return {"estado": "migrado", "asientos": asientos}
