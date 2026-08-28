@@ -43,6 +43,55 @@ class CommissionParameter(models.Model):
         "instalación o soporte no deben contar.",
     )
 
+    @api.model
+    def _orphan_line_domain(self):
+        """Qué es una línea del histórico huérfano, en un solo sitio.
+
+        Lo usan el desplegable —para ofrecer solo cuentas que sirven— y el
+        aviso —para no protestar por una que sí sirve—. Si cada uno llevara su
+        propio criterio acabarían discrepando, y una pantalla que ofrece una
+        opción y luego avisa de que está mal es peor que no avisar.
+        """
+        return [
+            ("product_id", "=", False),
+            ("display_type", "=", "product"),
+            ("parent_state", "=", "posted"),
+            ("move_id.move_type", "=", "out_invoice"),
+        ]
+
+    period_account_candidate_ids = fields.Many2many(
+        comodel_name="account.account",
+        string="Cuentas con histórico huérfano",
+        compute="_compute_period_account_candidate_ids",
+        help="Técnico: acota el desplegable de arriba a lo que sirve.",
+    )
+
+    def _compute_period_account_candidate_ids(self):
+        """Cuentas que tienen facturas de cliente sin producto en sus líneas.
+
+        Existe para que elegir la cuenta no sea un ejercicio de adivinanza. El
+        código de cuenta se repite entre compañías y la búsqueda por código
+        solo mira el de la compañía actual, así que la cuenta correcta puede
+        no aparecer aunque esté ahí. Ofreciendo directamente las que tienen
+        líneas huérfanas, el desplegable enseña exactamente lo que sirve —y si
+        sale vacío, eso también es una respuesta: no hay histórico que rescatar
+        en esta base.
+        """
+        filas = (
+            self.env["account.move.line"]
+            .sudo()
+            ._read_group(
+                self._orphan_line_domain(),
+                groupby=["account_id"],
+                aggregates=["__count"],
+            )
+        )
+        cuentas = self.env["account.account"].browse(
+            [cuenta.id for cuenta, total in filas if cuenta and total]
+        )
+        for registro in self:
+            registro.period_account_candidate_ids = cuentas
+
     @api.onchange("period_account_ids")
     def _onchange_period_account_ids(self):
         """Avisa si la cuenta elegida no rescata ninguna factura.
@@ -62,11 +111,7 @@ class CommissionParameter(models.Model):
             cuenta.display_name
             for cuenta in self.period_account_ids
             if not Linea.search_count(
-                [
-                    ("account_id", "=", cuenta.id),
-                    ("product_id", "=", False),
-                    ("display_type", "=", "product"),
-                ]
+                self._orphan_line_domain() + [("account_id", "=", cuenta.id)]
             )
         ]
         if vacias:
