@@ -2,12 +2,14 @@
 #
 # Despliegue de los módulos propios en producción.
 #
-#   ODOO_DB=MyIntelli ./desplegar.sh              # los dos módulos
-#   ODOO_DB=MyIntelli ./desplegar.sh account_custom
-#   ODOO_DB=MyIntelli ./desplegar.sh --dry-run    # solo dice qué haría
+#   ./desplegar.sh              # los dos módulos, sobre MyIntelli
+#   ./desplegar.sh account_custom
+#   ./desplegar.sh --dry-run    # solo dice qué haría
 #
-# ODOO_DB solo hace falta si el odoo.conf no declara db_name, que es el caso
-# en este servidor. Las credenciales se leen del propio conf y de ~/.pgpass.
+# La base es MyIntelli salvo que se indique otra con ODOO_DB=… El odoo.conf de
+# este servidor no declara db_name, por eso va escrita en el script; en la
+# pantalla se dice siempre de dónde salió, para que no pase desapercibida.
+# Las credenciales se leen del propio conf y de ~/.pgpass.
 #
 # Qué hace, en orden: comprueba el terreno, copia la base y el filestore, trae
 # el código, para el servicio, actualiza, y arranca. Si la actualización falla
@@ -29,6 +31,11 @@ BACKUPS="${ODOO_BACKUPS:-/opt/odoo18/backups}"
 SERVICIO="${ODOO_SERVICE:-odoo18}"
 USUARIO="${ODOO_USER:-ubuntu}"
 MODULOS_POR_DEFECTO=(account_custom custom_payroll)
+
+# La base de producción de esta instalación. Va aquí y no adivinada porque el
+# odoo.conf del servidor no declara db_name. Se sobreescribe con ODOO_DB, que
+# es lo que hay que hacer en cualquier otra máquina.
+DB_POR_DEFECTO="${ODOO_DB_DEFAULT:-MyIntelli}"
 
 # %b y no %s: los mensajes llevan saltos de línea propios y con %s salen
 # escritos como «\n» en medio del texto.
@@ -67,16 +74,20 @@ main() {
     # y esa es justo la variable con la que no se puede improvisar: apuntar a
     # la base equivocada es irreversible. O está escrita, o se pasa a mano.
     db="${ODOO_DB:-$(conf db_name)}"
+    local db_origen="ODOO_DB"
+    [ -n "${ODOO_DB:-}" ] || db_origen="db_name del odoo.conf"
+    if [ -z "$db" ]; then
+        db="$DB_POR_DEFECTO"
+        db_origen="valor por defecto del script"
+    fi
     user=$(conf db_user)
     host=$(conf db_host); port=$(conf db_port); datadir=$(conf data_dir)
-    [ -n "$db" ] || morir \
-        "no sé sobre qué base trabajar: $CONF no declara db_name.
-     Indíquela al lanzarlo, que además deja constancia de cuál se tocó:
-       ODOO_DB=MyIntelli $0 ${modulos[*]}"
+    [ -n "$db" ] || morir "no sé sobre qué base trabajar: indique ODOO_DB=…"
     host="${host:-localhost}"; port="${port:-5432}"
     datadir="${datadir:-/opt/odoo18/data}"
 
     echo "  base de datos : $db  ($user@$host:$port)"
+    gris "                  según $db_origen"
     echo "  módulos       : ${modulos[*]}"
 
     local crons; crons=$(conf max_cron_threads)
