@@ -1,0 +1,612 @@
+<title>Despliegue en producción</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap">
+
+<style>
+  :root {
+    --paper:      #f4f6f7;
+    --surface:    #ffffff;
+    --sunk:       #eaeef0;
+    --term:       #16211f;
+    --term-ink:   #d8e6e1;
+    --term-dim:   #7d938c;
+    --line:       #d5dcdf;
+    --line-soft:  #e5eaec;
+    --ink:        #14191c;
+    --ink-soft:   #495459;
+    --ink-faint:  #6f7c82;
+    --accent:     #1f6b60;
+    --alert:      #9c3520;
+    --alert-bg:   #f8e8e4;
+    --warn:       #92561a;
+    --warn-bg:    #f6ebdf;
+    --ok:         #1f6b60;
+    --ok-bg:      #e3f0ed;
+
+    --f-display: "IBM Plex Serif", Georgia, "Times New Roman", serif;
+    --f-body:    "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-mono:    "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #12181a; --surface: #1a2225; --sunk: #212b2e;
+      --term: #0d1516; --term-ink: #cfe0da; --term-dim: #6d827c;
+      --line: #2f3d41; --line-soft: #263135;
+      --ink: #e6edef; --ink-soft: #a8b6ba; --ink-faint: #7d8d92;
+      --accent: #6ec7b5;
+      --alert: #e89584; --alert-bg: #34201b;
+      --warn: #e0a86a; --warn-bg: #332616;
+      --ok: #6ec7b5; --ok-bg: #17322e;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper: #12181a; --surface: #1a2225; --sunk: #212b2e;
+    --term: #0d1516; --term-ink: #cfe0da; --term-dim: #6d827c;
+    --line: #2f3d41; --line-soft: #263135;
+    --ink: #e6edef; --ink-soft: #a8b6ba; --ink-faint: #7d8d92;
+    --accent: #6ec7b5;
+    --alert: #e89584; --alert-bg: #34201b;
+    --warn: #e0a86a; --warn-bg: #332616;
+    --ok: #6ec7b5; --ok-bg: #17322e;
+  }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--f-body);
+    font-size: 16.5px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 62rem;
+    margin: 0 auto;
+    padding: 3.5rem 1.5rem 6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 3rem;
+  }
+
+  .head { display: flex; flex-direction: column; gap: .9rem; }
+
+  .eyebrow {
+    font-family: var(--f-mono);
+    font-size: .72rem;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+
+  h1 {
+    font-family: var(--f-display);
+    font-weight: 600;
+    font-size: clamp(2rem, 5vw, 2.85rem);
+    line-height: 1.12;
+    letter-spacing: -.015em;
+    text-wrap: balance;
+    margin: 0;
+  }
+
+  .lede { font-size: 1.1rem; color: var(--ink-soft); max-width: 62ch; margin: 0; }
+
+  section { display: flex; flex-direction: column; gap: 1.1rem; }
+
+  h2 {
+    font-family: var(--f-display);
+    font-weight: 600;
+    font-size: 1.42rem;
+    letter-spacing: -.01em;
+    text-wrap: balance;
+    margin: 0;
+    padding-bottom: .55rem;
+    border-bottom: 2px solid var(--line);
+  }
+
+  h3 { font-family: var(--f-body); font-weight: 600; font-size: 1rem; margin: 0; }
+
+  p { margin: 0; max-width: 68ch; }
+  p + p { margin-top: .7rem; }
+  a { color: var(--accent); text-underline-offset: .18em; }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+
+  code, .mono { font-family: var(--f-mono); font-size: .875em; }
+  code {
+    background: var(--sunk);
+    border: 1px solid var(--line-soft);
+    border-radius: 3px;
+    padding: .08em .34em;
+  }
+
+  /* ---------- terminal ---------- */
+
+  pre {
+    margin: 0;
+    background: var(--term);
+    color: var(--term-ink);
+    font-family: var(--f-mono);
+    font-size: .82rem;
+    line-height: 1.7;
+    padding: 1rem 1.15rem;
+    border-radius: 6px;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+  }
+  pre .c { color: var(--term-dim); }
+  pre .p { color: var(--accent); }
+
+  /* ---------- pasos ---------- */
+
+  ol.steps {
+    list-style: none; margin: 0; padding: 0;
+    display: flex; flex-direction: column; gap: 2rem;
+    counter-reset: paso;
+  }
+
+  ol.steps > li {
+    counter-increment: paso;
+    display: grid;
+    grid-template-columns: 2.4rem 1fr;
+    gap: 0 1rem;
+    align-items: start;
+  }
+
+  ol.steps > li::before {
+    content: counter(paso);
+    font-family: var(--f-mono);
+    font-size: .85rem; font-weight: 500;
+    color: var(--accent);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    width: 2.05rem; height: 2.05rem;
+    display: grid; place-items: center;
+    margin-top: -.15rem;
+  }
+
+  .body { display: flex; flex-direction: column; gap: .7rem; min-width: 0; }
+  .body p { font-size: .96rem; color: var(--ink-soft); }
+  .body p strong { color: var(--ink); font-weight: 600; }
+
+  /* ---------- avisos ---------- */
+
+  .note {
+    border-left: 3px solid var(--line);
+    background: var(--surface);
+    padding: .8rem 1.05rem;
+    border-radius: 0 5px 5px 0;
+    font-size: .93rem;
+    color: var(--ink-soft);
+    max-width: 72ch;
+  }
+  .note strong { color: var(--ink); }
+  .note.stop { border-left-color: var(--alert); background: var(--alert-bg); }
+  .note.stop strong { color: var(--alert); }
+  .note.warn { border-left-color: var(--warn); background: var(--warn-bg); }
+  .note.warn strong { color: var(--warn); }
+  .note.ok { border-left-color: var(--ok); background: var(--ok-bg); }
+  .note.ok strong { color: var(--ok); }
+
+  /* ---------- tablas ---------- */
+
+  .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+  th {
+    text-align: left; font-family: var(--f-mono); font-weight: 500;
+    font-size: .7rem; letter-spacing: .09em; text-transform: uppercase;
+    color: var(--ink-faint); padding: .75rem 1rem;
+    border-bottom: 1px solid var(--line); white-space: nowrap;
+  }
+  td { padding: .75rem 1rem; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  tbody tr:last-child td { border-bottom: none; }
+  td.k { font-family: var(--f-mono); font-size: .84rem; white-space: nowrap; }
+  td.v { color: var(--ink-soft); }
+
+  ul.plain { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: .45rem; }
+  ul.plain li { color: var(--ink-soft); font-size: .95rem; }
+  ul.plain li strong { color: var(--ink); font-weight: 600; }
+
+  footer {
+    border-top: 1px solid var(--line);
+    padding-top: 1.2rem;
+    font-family: var(--f-mono);
+    font-size: .76rem;
+    color: var(--ink-faint);
+    display: flex; flex-wrap: wrap; gap: .4rem 1.5rem;
+  }
+
+  @media (max-width: 600px) {
+    .wrap { padding: 2.5rem 1.1rem 4rem; gap: 2.25rem; }
+    ol.steps > li { grid-template-columns: 1.9rem 1fr; gap: 0 .75rem; }
+    ol.steps > li::before { width: 1.7rem; height: 1.7rem; font-size: .78rem; }
+    pre { font-size: .75rem; }
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="head">
+    <div class="eyebrow">account_custom 18.0.3.3.0 · custom_payroll 18.0.1.11.0</div>
+    <h1>Despliegue en producción</h1>
+    <p class="lede">Comisiones multimoneda y tasas de cambio automáticas. Escrito sobre la
+      sesión real del 27 de agosto en <span class="mono">ip-172-31-78-85</span>: mismas rutas,
+      mismo servicio, misma base. Ese despliegue dejó producción al día del
+      <em>main anterior</em> — este es el que trae lo nuevo.</p>
+  </header>
+
+  <!-- ============ DE DÓNDE SE PARTE ============ -->
+  <section>
+    <h2>De dónde se parte</h2>
+
+    <div class="note stop">
+      <strong>El despliegue del 27 no trajo esta versión.</strong> El
+      <span class="mono">fetch</span> se hizo antes de que el merge a
+      <span class="mono">main</span> llegara a GitHub, así que
+      <span class="mono">git reset --hard origin/main</span> dejó producción en el
+      <span class="mono">main</span> viejo. Es fácil de comprobar: la consulta final devolvió
+      <span class="mono">18.0.2.6.0</span> y <span class="mono">18.0.1.10.0</span>.
+    </div>
+
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>Módulo</th><th>En producción hoy</th><th>Debe quedar</th><th>Commits</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="k">account_custom</td>
+            <td class="k">18.0.2.6.0 · f22ab9e</td>
+            <td class="k">18.0.3.3.0 · 8a87268</td>
+            <td class="v">9</td>
+          </tr>
+          <tr>
+            <td class="k">custom_payroll</td>
+            <td class="k">18.0.1.10.0 · cb67e3a</td>
+            <td class="k">18.0.1.11.0 · 18b6008</td>
+            <td class="v">4</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>El despliegue del 27 sirvió igualmente: cargó limpio, sin un solo
+      <span class="mono">ERROR</span>, y dejó la máquina en un punto conocido. Lo que falta es
+      repetirlo ahora que <span class="mono">origin/main</span> sí tiene el trabajo nuevo.</p>
+  </section>
+
+  <!-- ============ QUÉ HACE DISTINTO ============ -->
+  <section>
+    <h2>Por qué este despliegue necesita cuidado</h2>
+
+    <div class="note stop">
+      <strong>Dependencia nueva.</strong> <code>account_custom</code> ahora depende de
+      <code>currency_rate_live</code>, que en el <span class="mono">main</span> anterior no
+      estaba. Es un módulo Enterprise, ya disponible en el <span class="mono">addons_path</span>
+      del servidor, pero <strong>hay que comprobar que está instalado</strong>. Si no lo está,
+      la actualización falla al cargar el grafo de módulos.
+    </div>
+
+    <div class="note stop">
+      <strong>Migración de datos.</strong> <code>custom_payroll</code> trae
+      <span class="mono">migrations/18.0.1.11.0</span>, que rellena la moneda de pago de cada
+      empleado. Se ejecuta sola al pasar de una versión anterior a la nueva —
+      <strong>por eso no se puede saltar ninguna versión ni tocar a mano el número</strong> en
+      la tabla de módulos.
+    </div>
+
+    <div class="note warn">
+      <strong>Salida a internet.</strong> Las tasas se consultan al Banco Central Europeo, al
+      Banco de la República y a la tasa oficial del BCV vía <span class="mono">dolarapi</span>.
+      Si el servidor está en una subred sin salida, el módulo instala bien pero la acción diaria
+      falla todos los días en silencio, y las comisiones se quedan sin convertir.
+    </div>
+  </section>
+
+  <!-- ============ DATOS DEL SERVIDOR ============ -->
+  <section>
+    <h2>Los datos del servidor</h2>
+
+    <p>Tomados de la sesión del 27 de agosto, no inferidos. Dos difieren de lo que se supone
+      por costumbre: <strong>se entra como <code>ubuntu</code>, no como <code>odoo</code></strong>,
+      y <strong>PostgreSQL escucha en el 1832</strong>, no en el 5432.</p>
+
+    <div class="scroll">
+      <table>
+        <tbody>
+          <tr><td class="k">Máquina</td><td class="v mono">ubuntu@54.88.236.105 · ip-172-31-78-85</td></tr>
+          <tr><td class="k">Servicio</td><td class="v mono">odoo18 (systemd)</td></tr>
+          <tr><td class="k">Configuración</td><td class="v mono">/opt/odoo18/config/odoo18.conf</td></tr>
+          <tr><td class="k">Intérprete</td><td class="v mono">/opt/odoo18/18.0/venv/bin/python3</td></tr>
+          <tr><td class="k">odoo-bin</td><td class="v mono">/opt/odoo18/18.0/odoo/odoo-bin</td></tr>
+          <tr><td class="k">Módulos propios</td><td class="v mono">/opt/odoo18/18.0/extra-addons/</td></tr>
+          <tr><td class="k">Base de datos</td><td class="v mono">MyIntelli</td></tr>
+          <tr><td class="k">PostgreSQL</td><td class="v mono">localhost:1832 · usuario soefitec</td></tr>
+          <tr><td class="k">Puerto web</td><td class="v mono">no está en el conf — véalo con <span class="mono">ss -lntp</span></td></tr>
+          <tr><td class="k">Dueño de los ficheros</td><td class="v mono">ubuntu:ubuntu</td></tr>
+          <tr><td class="k">Copias</td><td class="v mono">/opt/odoo18/backups/</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note ok">
+      <strong>Comprobado el 27:</strong> <code>currency_rate_live</code> ya está instalado
+      (<span class="mono">18.0.1.0</span>), así que la dependencia nueva no da problema, y
+      <code>max_cron_threads = 1</code>, así que las acciones planificadas sí se ejecutan.
+    </div>
+  </section>
+
+  <!-- ============ PASOS ============ -->
+  <section>
+    <h2>El despliegue, paso a paso</h2>
+
+    <ol class="steps">
+
+      <li>
+        <div class="body">
+          <h3>Arreglar el acceso a GitHub antes de nada</h3>
+          <p>El <span class="mono">fetch</span> del 27 pidió usuario y contraseña, y se resolvió
+            pegando un token dentro de la URL. Eso deja el token en el historial del shell y a la
+            vista de cualquiera. <strong>Se arregla una vez con una clave de despliegue</strong>
+            y no vuelve a pedir nada.</p>
+<pre><span class="c"># una sola vez: clave del usuario ubuntu</span>
+ssh-keygen -t ed25519 -C "odoo18-produccion" -f ~/.ssh/id_ed25519 -N ""
+cat ~/.ssh/id_ed25519.pub</pre>
+          <p>Esa clave pública se pega en GitHub, en cada repo, en
+            <span class="mono">Settings → Deploy keys → Add deploy key</span>, <strong>sin</strong>
+            marcar «Allow write access». Después se apuntan los remotos por SSH:</p>
+<pre>cd /opt/odoo18/18.0/extra-addons/account_custom
+git remote set-url origin git@github.com:hidel21/account_custom.git
+
+cd /opt/odoo18/18.0/extra-addons/custom_payroll
+git remote set-url origin git@github.com:hidel21/custom_payroll.git
+
+ssh -T git@github.com   <span class="c"># «Hi hidel21!» = la clave funciona</span></pre>
+          <div class="note stop">
+            <strong>Desde aquí, git se ejecuta sin <code>sudo</code>.</strong> Con el remoto por
+            SSH, un <span class="mono">sudo git fetch</span> corre como <span class="mono">root</span>,
+            y root no tiene esa clave: falla con «Permission denied (publickey)». Los repos son de
+            <code>ubuntu</code>, así que basta <span class="mono">git fetch</span> a secas.
+          </div>
+        </div>
+      </li>
+
+      <li>
+        <div class="body">
+          <h3>Anotar el punto de partida</h3>
+          <p>La comprobación de la dependencia nueva ya está hecha:
+            <code>currency_rate_live</code> figura instalado. Queda dejar por escrito de dónde se
+            parte, para poder decir después si la actualización hizo algo.</p>
+<pre>psql -h localhost -p 1832 -U soefitec -d MyIntelli -c \
+  "select name, state, latest_version from ir_module_module
+    where name in ('currency_rate_live','account_custom','custom_payroll')
+    order by name;"</pre>
+          <p>Debe salir <span class="mono">account_custom 18.0.2.6.0</span> y
+            <span class="mono">custom_payroll 18.0.1.10.0</span>: el estado en que quedó el 27.</p>
+          <p>Y, ya que la configuración no declara el puerto web, averigüe cuál es para poder
+            comprobar el arranque al final:</p>
+<pre>ss -lntp 2>/dev/null | grep python</pre>
+        </div>
+      </li>
+
+      <li>
+        <div class="body">
+          <h3>Copia de seguridad</h3>
+          <p>Igual que el 27, que salió bien. Base y filestore.</p>
+<pre>PGPASSWORD='<span class="p">LA_CONTRASEÑA</span>' pg_dump -Fc -h localhost -p 1832 -U soefitec MyIntelli \
+  > /opt/odoo18/backups/pre_multimoneda_$(date +%Y%m%d_%H%M).dump
+
+sudo tar -czf /opt/odoo18/backups/filestore_$(date +%Y%m%d_%H%M).tar.gz \
+  -C /opt/odoo18/data/filestore MyIntelli
+
+ls -lh /opt/odoo18/backups/ | tail -4</pre>
+          <div class="note ok"><strong>El dump debe pesar unos 110 MB</strong> y el filestore
+            unos 196 MB, como los del 27. Un dump de kilobytes significa que falló.</div>
+        </div>
+      </li>
+
+      <li>
+        <div class="body">
+          <h3>Traer el código</h3>
+          <p>Sin <code>sudo</code>, por lo dicho en el paso 1: root no tiene la clave SSH.
+            Además, <span class="mono">sudo git</span> creaba objetos de root dentro de
+            <span class="mono">.git</span> y obligaba al <span class="mono">chown</span> de
+            después.</p>
+<pre>cd /opt/odoo18/18.0/extra-addons/account_custom
+git fetch origin && git reset --hard origin/main
+git log -1 --oneline
+
+cd /opt/odoo18/18.0/extra-addons/custom_payroll
+git fetch origin && git reset --hard origin/main
+git log -1 --oneline</pre>
+          <div class="note stop">
+            <strong>Aquí es donde falló el 27.</strong> Debe salir <span class="mono">8a87268</span>
+            y <span class="mono">18b6008</span>. Si sale <span class="mono">f22ab9e</span> o
+            <span class="mono">cb67e3a</span>, el fetch no trajo lo nuevo: repítalo antes de
+            seguir, porque el resto del despliegue funcionará sin traer nada.
+          </div>
+          <p>La confirmación que de verdad importa son las versiones:</p>
+<pre>grep -m1 version /opt/odoo18/18.0/extra-addons/account_custom/__manifest__.py
+grep -m1 version /opt/odoo18/18.0/extra-addons/custom_payroll/__manifest__.py</pre>
+          <div class="note ok"><strong>18.0.3.3.0</strong> y <strong>18.0.1.11.0</strong>.
+            Cualquier otra cosa, pare.</div>
+        </div>
+      </li>
+
+      <li>
+        <div class="body">
+          <h3>Parar el servicio</h3>
+<pre>sudo service odoo18 stop
+sudo service odoo18 status</pre>
+        </div>
+      </li>
+
+      <li>
+        <div class="body">
+          <h3>Actualizar los dos módulos</h3>
+          <p>En una sola pasada: <code>custom_payroll</code> depende de
+            <code>account_custom</code> y Odoo resuelve el orden. Se guarda el log, que es lo
+            que se mira después.</p>
+          <div class="note stop">
+            <strong>Dentro de <code>tmux</code>, siempre.</strong> Si se lanza suelto y la
+            conexión SSH se corta, el proceso muere con ella — pasó el 27, con la actualización
+            ya empezada y el servicio parado. Con <span class="mono">tmux</span> el trabajo sigue
+            en el servidor y basta con volver a entrar y reengancharse.
+          </div>
+<pre>tmux new -s deploy     <span class="c"># o «tmux attach -t deploy» si ya existe</span>
+<span class="c"># dentro de tmux se lanza el comando de abajo</span>
+<span class="c"># para salir sin matarlo: Ctrl-b, luego d</span></pre>
+<pre>sudo -u ubuntu /opt/odoo18/18.0/venv/bin/python3 \
+  /opt/odoo18/18.0/odoo/odoo-bin \
+  -c /opt/odoo18/config/odoo18.conf \
+  -d MyIntelli \
+  -u account_custom,custom_payroll \
+  --stop-after-init --logfile= 2>&1 | tee /tmp/despliegue.log</pre>
+          <p>Tarda unos 25 segundos, como el 27. Al terminar:</p>
+<pre>grep -icE 'ERROR|CRITICAL|Traceback' /tmp/despliegue.log
+grep -i 'migration\|18.0.1.11.0' /tmp/despliegue.log
+tail -3 /tmp/despliegue.log</pre>
+          <div class="note ok">
+            <strong>Cero errores y <span class="mono">Modules loaded.</span></strong> Los
+            <span class="mono">WARNING</span> de <span class="mono">hr.payslip.state</span>,
+            <span class="mono">unknown parameter 'states'</span> y
+            <span class="mono">has no _description</span> son los de siempre: vienen de módulos
+            de terceros y salieron también el 27, con el despliegue correcto.
+          </div>
+          <p>La línea de la migración debe aparecer. Es la que rellena la moneda de pago de cada
+            empleado, y solo corre en el salto de <span class="mono">1.10.0</span> a
+            <span class="mono">1.11.0</span> — si se pierde, no se repite sola.</p>
+        </div>
+      </li>
+
+      <li>
+        <div class="body">
+          <h3>Arrancar y comprobar</h3>
+<pre>sudo service odoo18 start
+sleep 15
+sudo service odoo18 status
+ss -lntp 2>/dev/null | grep python</pre>
+          <div class="note stop">
+            <strong>Este paso no se olvida.</strong> El servicio quedó parado en el paso 5 y solo
+            vuelve con este comando: mientras tanto, producción está caída. Si la actualización
+            falla, arránquelo igualmente — con el código anterior, si hace falta — antes de
+            ponerse a investigar.
+          </div>
+          <p>El <span class="mono">curl</span> al 1869 dio «Connection refused» el 27 por dos
+            motivos a la vez: se lanzó antes de que el servicio abriera el puerto, y ese no es el
+            puerto. La configuración no declara ninguno, así que lo fiable es preguntarle al
+            sistema dónde está escuchando.</p>
+          <p>Y la comprobación que cierra el despliegue:</p>
+<pre>psql -h localhost -p 1832 -U soefitec -d MyIntelli -c \
+  "select name, latest_version from ir_module_module
+    where name in ('account_custom','custom_payroll') order by name;"</pre>
+          <div class="note ok"><strong>18.0.3.3.0</strong> y <strong>18.0.1.11.0</strong>. Si
+            siguen las de antes, la actualización no llegó a correr.</div>
+        </div>
+      </li>
+
+      <li>
+        <div class="body">
+          <h3>Comprobar en la interfaz</h3>
+          <ul class="plain">
+            <li><strong>Ficha de un empleado:</strong> el campo «Moneda de pago de comisiones»
+              está relleno. Vacío en todos = la migración no corrió.</li>
+            <li><strong>Ajustes → Técnico → Acciones planificadas:</strong> aparece «Tasas:
+              actualizar todas las monedas», activa y diaria.</li>
+            <li><strong>Employees → Reporting → Mantenimiento de comisiones:</strong> abre y
+              lista las ocho operaciones.</li>
+          </ul>
+        </div>
+      </li>
+
+      <li>
+        <div class="body">
+          <h3>Poner en marcha lo instalado</h3>
+          <p>El código ya está, pero la base todavía no tiene tasas y el bolívar sigue como VEF.
+            Esa es la secuencia de la guía de acciones planificadas: activar las dos permanentes
+            y lanzar la puesta al día en orden.</p>
+          <p><strong>Puede esperar a otro día.</strong> El despliegue se deshace en minutos; la
+            puesta al día mueve importes de comisiones y conviene hacerla con tiempo para mirar
+            el resultado.</p>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ============ PENDIENTES ============ -->
+  <section>
+    <h2>Dos credenciales que hay que rotar</h2>
+
+    <div class="note stop">
+      <strong>El token de GitHub quedó expuesto.</strong> El que empieza por
+      <span class="mono">github_pat_11ARBIQHY0PQRKFN9…</span> se escribió entero en la línea de
+      comandos, así que está en el historial del shell y en los registros. Revóquelo en
+      <span class="mono">GitHub → Settings → Developer settings → Personal access tokens</span>.
+      Con las claves de despliegue del paso 1 ya no hace falta ninguno.
+    </div>
+
+    <div class="note stop">
+      <strong>La contraseña de PostgreSQL también.</strong> Se pasó en claro como
+      <span class="mono">PGPASSWORD=…</span> delante del <span class="mono">pg_dump</span>.
+      Cámbiela, y en adelante póngala en <span class="mono">~/.pgpass</span> con permisos 600:
+      así los comandos no la llevan escrita.
+    </div>
+<pre>echo 'localhost:1832:MyIntelli:soefitec:<span class="p">LA_NUEVA</span>' >> ~/.pgpass
+chmod 600 ~/.pgpass
+<span class="c"># a partir de aquí, pg_dump y psql no piden nada</span></pre>
+
+    <div class="note warn">
+      <strong>hubspot_invoice_bridge está clonado en el servidor.</strong> No debe instalarse:
+      sigue teniendo sin resolver el fallo de <span class="mono">invoice_line_ids</span>.
+      Mientras no aparezca en la lista de módulos instalados, estar clonado no molesta.
+    </div>
+  </section>
+
+  <!-- ============ VUELTA ATRÁS ============ -->
+  <section>
+    <h2>Si algo sale mal</h2>
+
+    <p>Dos vueltas atrás distintas, y conviene no confundirlas.</p>
+
+    <div style="display:flex;flex-direction:column;gap:1.4rem">
+      <div class="body">
+        <h3>El módulo no carga — volver al código anterior</h3>
+        <p>Rápida y sin tocar datos. Los commit son los que producción tiene ahora mismo, así
+          que se vuelve exactamente al estado del 27.</p>
+<pre>cd /opt/odoo18/18.0/extra-addons/account_custom
+git reset --hard f22ab9e
+
+cd /opt/odoo18/18.0/extra-addons/custom_payroll
+git reset --hard cb67e3a
+
+sudo service odoo18 restart</pre>
+      </div>
+
+      <div class="body">
+        <h3>Los datos quedaron mal — restaurar el dump</h3>
+        <p>Solo si algo escribió lo que no debía. Devuelve la base entera al momento anterior y
+          se pierde lo hecho desde entonces.</p>
+<pre>sudo service odoo18 stop
+pg_restore -h localhost -p 1832 -U soefitec -d MyIntelli --clean --if-exists \
+  /opt/odoo18/backups/pre_multimoneda_<span class="p">FECHA</span>.dump
+sudo service odoo18 start</pre>
+      </div>
+    </div>
+
+    <div class="note">
+      <strong>Lo que la migración cambia es aditivo:</strong> añade una columna a la ficha del
+      empleado y la rellena. El código anterior no la mira, así que volver atrás solo el código
+      deja la base funcionando. Por eso la primera vuelta atrás casi siempre basta.
+    </div>
+  </section>
+
+  <footer>
+    <span>account_custom 18.0.3.3.0 · 8a87268</span>
+    <span>custom_payroll 18.0.1.11.0 · 18b6008</span>
+    <span>MyIntelli · ip-172-31-78-85</span>
+    <span>Hidelberg Martinez</span>
+  </footer>
+
+</div>

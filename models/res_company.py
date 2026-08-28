@@ -34,6 +34,39 @@ class ResCompany(models.Model):
         ondelete={"bcv": "set null"},
     )
 
+    commission_history_company_ids = fields.Many2many(
+        comodel_name="res.company",
+        relation="res_company_commission_history_rel",
+        column1="company_id",
+        column2="history_company_id",
+        string="Compañías de las que hereda el histórico",
+        help="Para cuando el negocio siguió en otra sociedad y los clientes "
+        "vinieron con él.\n\n"
+        "El periodo y el año de relación de un cliente se cuentan sobre las "
+        "facturas de una compañía. Si la facturación se trasladó a una "
+        "sociedad nueva, sus clientes de siempre aparecen como recién "
+        "llegados y se les aplica la tarifa del primer año.\n\n"
+        "Indicando aquí la sociedad anterior, sus facturas siguen contando. "
+        "El enlace funciona en los dos sentidos: basta declararlo en una de "
+        "las dos.\n\n"
+        "No mezcla contabilidad: solo afecta a en qué orden se numeran las "
+        "facturas de cada cliente.",
+    )
+
+    def _commission_history_group(self):
+        """Compañías cuyo histórico de cliente se cuenta junto al de esta.
+
+        La relación se lee en los dos sentidos a propósito. Declararla solo en
+        una de las dos sociedades y que funcionara a medias —el histórico
+        visible desde la nueva pero no desde la vieja— daría dos numeraciones
+        distintas para el mismo cliente, que es peor que no tener ninguna.
+        """
+        self.ensure_one()
+        inversas = self.sudo().search(
+            [("commission_history_company_ids", "in", self.ids)]
+        )
+        return self | self.commission_history_company_ids | inversas
+
     def _parse_bcv_data(self, available_currencies):
         """Tasa oficial del bolívar, publicada por el Banco Central de Venezuela.
 

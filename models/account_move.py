@@ -107,6 +107,29 @@ class AccountMove(models.Model):
         )
         return rules.product_tmpl_id
 
+    def _period_orphan_accounts(self):
+        """Cuentas que identifican el licenciamiento en el histórico migrado.
+
+        Las facturas traídas de otra versión de Odoo llegaron sin producto en
+        sus líneas, así que no hay tarifa que reconocer y quedan fuera del
+        conteo: el cliente parece nuevo y se le paga el primer año cuando
+        lleva cinco.
+
+        La cuenta de ingreso sí sobrevivió a la migración, y mejor que la
+        referencia del producto —que en esta base cambió en 686 de los 741
+        códigos—. Así que es ella la que rescata esas facturas.
+
+        Se leen de las mismas tarifas que ya deciden qué cuenta para el
+        periodo, de modo que ampliar el rescate a otro concepto sea marcar su
+        casilla y añadirle la cuenta, sin tocar esto.
+        """
+        params = (
+            self.env["commission.parameter"]
+            .sudo()
+            .search([("counts_for_period", "=", True)])
+        )
+        return params.period_account_ids
+
     @api.depends(
         "commercial_partner_id",
         "company_id",
@@ -114,6 +137,7 @@ class AccountMove(models.Model):
         "move_type",
         "state",
         "invoice_line_ids.product_id",
+        "invoice_line_ids.account_id",
     )
     def _compute_client_history(self):
         """Posición de la factura y año de relación, en una sola pasada.
@@ -153,19 +177,46 @@ class AccountMove(models.Model):
             key = (move.company_id.id, move.commercial_partner_id.id)
             grouped[key] = grouped.get(key, self.browse()) | move
 
+        # Una factura cuenta si lleva un producto con tarifa marcada o si es
+        # de las migradas: sin producto y con la cuenta de ingreso declarada.
+        # La condición «sin producto» es lo que acota el rescate al histórico
+        # huérfano — una factura nueva siempre lleva producto, así que nunca
+        # entra por ahí y la regla se apaga sola según se limpien los datos.
+        cuenta_producto = (
+            "invoice_line_ids.product_id.product_tmpl_id",
+            "in",
+            templates.ids,
+        )
+        cuentas = self._period_orphan_accounts()
+        if cuentas:
+            criterio = [
+                "|",
+                cuenta_producto,
+                (
+                    "invoice_line_ids",
+                    "any",
+                    [("product_id", "=", False), ("account_id", "in", cuentas.ids)],
+                ),
+            ]
+        else:
+            criterio = [cuenta_producto]
+
         for (company_id, partner_id), moves in grouped.items():
+            # El histórico puede estar en otra sociedad: si la facturación se
+            # trasladó, los clientes vinieron con ella y su antigüedad no
+            # empieza de cero. Sin enlace declarado esto es la compañía sola,
+            # que es el comportamiento de siempre.
+            companias = (
+                self.env["res.company"].browse(company_id)._commission_history_group()
+            )
             siblings = self.sudo().search(
                 [
-                    ("company_id", "=", company_id),
+                    ("company_id", "in", companias.ids),
                     ("commercial_partner_id", "=", partner_id),
                     ("move_type", "=", "out_invoice"),
                     ("state", "=", "posted"),
-                    (
-                        "invoice_line_ids.product_id.product_tmpl_id",
-                        "in",
-                        templates.ids,
-                    ),
-                ],
+                ]
+                + criterio,
                 order="invoice_date asc, id asc",
             )
             position = {

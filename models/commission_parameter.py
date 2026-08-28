@@ -43,6 +43,25 @@ class CommissionParameter(models.Model):
         "instalación o soporte no deben contar.",
     )
 
+    period_account_ids = fields.Many2many(
+        comodel_name="account.account",
+        relation="commission_parameter_period_account_rel",
+        column1="parameter_id",
+        column2="account_id",
+        string="Cuentas del histórico migrado",
+        help="Solo para facturas que vienen de una migración y se quedaron sin "
+        "producto en sus líneas.\n\n"
+        "Una factura de 2020 traída de otra versión de Odoo no sabe qué "
+        "producto vendió, así que no puede reconocerse por su tarifa y queda "
+        "fuera del conteo: el cliente parece nuevo y se le aplica el primer "
+        "año cuando lleva cinco.\n\n"
+        "Indicando aquí la cuenta de ingreso que usaban esas facturas, vuelven "
+        "a contar. La cuenta sobrevive a las migraciones mucho mejor que la "
+        "referencia del producto, que suele cambiar.\n\n"
+        "Solo afecta a líneas sin producto: una factura nueva siempre lo "
+        "lleva, así que nunca entra por aquí.",
+    )
+
     # La condición de año no está en el módulo original: allí "Año 1" y
     # "Año 2+" solo se distinguen por el nombre y los elige una persona a mano.
     # Estos dos campos permiten declararlo como dato, para poder avisar y
