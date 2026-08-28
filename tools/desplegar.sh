@@ -49,7 +49,13 @@ morir() { rojo "✗ $*"; exit 1; }
 # credenciales: se toman de donde ya están, que es la única copia que no puede
 # quedarse desactualizada.
 conf() {
-    sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$CONF" | head -1
+    # El tr -d '\r' no es adorno: si el fichero se guardó alguna vez desde
+    # Windows, cada valor arrastra un retorno de carro. Ese carácter devuelve
+    # el cursor al principio de la línea —los mensajes salen pisados unos sobre
+    # otros— y viaja dentro del puerto y del host, así que psql falla con un
+    # «no puedo conectar» que no explica nada.
+    sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$CONF" \
+        | head -1 | tr -d '\r' | sed 's/[[:space:]]*$//'
 }
 
 main() {
