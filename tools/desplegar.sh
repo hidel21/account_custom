@@ -129,20 +129,31 @@ main() {
         git fetch -q origin
         ANTERIOR[$m]=$(git rev-parse HEAD)
         local pendientes; pendientes=$(git rev-list --count HEAD..origin/main)
-        local v_ahora v_nueva
-        v_ahora=$(grep -m1 -oP "['\"]version['\"]\s*:\s*['\"]\K[^'\"]+" __manifest__.py || echo '?')
+        local v_nueva v_bd
         v_nueva=$(git show origin/main:__manifest__.py \
                   | grep -m1 -oP "['\"]version['\"]\s*:\s*['\"]\K[^'\"]+" || echo '?')
-        if [ "$pendientes" -eq 0 ]; then
-            gris "  $m  $v_ahora  ya está al día"
+        # La versión que cuenta no es la del fichero sino la que Odoo tiene
+        # registrada: si alguien ya trajo el código pero no llegó a actualizar
+        # —o el proceso murió a medias— el git está al día y el módulo no.
+        v_bd=$(PGCONNECT_TIMEOUT=10 psql -w -h "$host" -p "$port" -U "$user" -d "$db" -Atc \
+               "select latest_version from ir_module_module where name='$m'" 2>/dev/null || true)
+        v_bd="${v_bd:-no instalado}"
+
+        if [ "$pendientes" -eq 0 ] && [ "$v_bd" = "$v_nueva" ]; then
+            gris "  $m  $v_bd  ya está al día"
         else
-            local plural="commits"; [ "$pendientes" -eq 1 ] && plural="commit"
-            if [ "$v_ahora" = "$v_nueva" ]; then
-                echo "  $m  $v_ahora  ($pendientes $plural, misma versión)"
-            else
-                echo "  $m  $v_ahora → $v_nueva  ($pendientes $plural)"
+            local motivo=""
+            if [ "$pendientes" -gt 0 ]; then
+                local plural="commits"; [ "$pendientes" -eq 1 ] && plural="commit"
+                motivo="$pendientes $plural por traer"
             fi
-            git log --oneline --no-decorate HEAD..origin/main | sed 's/^/      /'
+            if [ "$v_bd" != "$v_nueva" ]; then
+                [ -n "$motivo" ] && motivo="$motivo; "
+                motivo="${motivo}instalada $v_bd"
+            fi
+            echo "  $m  → $v_nueva  ($motivo)"
+            [ "$pendientes" -gt 0 ] && \
+                git log --oneline --no-decorate HEAD..origin/main | sed 's/^/      /'
             hay_cambios=1
         fi
     done
