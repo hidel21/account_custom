@@ -1,6 +1,6 @@
 import re
 
-from odoo import api, fields, models
+from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 
 # Conceptos de comisión. Se definen aquí porque los referencian tanto
@@ -42,6 +42,48 @@ class CommissionParameter(models.Model):
         "algún producto con una tarifa marcada aquí. Las de hardware, "
         "instalación o soporte no deben contar.",
     )
+
+    @api.onchange("period_account_ids")
+    def _onchange_period_account_ids(self):
+        """Avisa si la cuenta elegida no rescata ninguna factura.
+
+        Hace falta porque el código de cuenta no es único entre compañías: en
+        esta base hay dos cuentas 41355401, «Venta de licencias» con 3.310
+        líneas del histórico y «Ingreso Por Venta de Licencias» con ninguna.
+        Elegir la segunda no rompe nada —y ese es el problema: la
+        renumeración se ejecuta, no falla, y no cambia un solo número—.
+
+        Es un aviso y no un impedimento: puede haber un motivo para declarar
+        una cuenta que hoy está vacía, por ejemplo antes de una migración que
+        todavía no se ha hecho.
+        """
+        Linea = self.env["account.move.line"].sudo()
+        vacias = [
+            cuenta.display_name
+            for cuenta in self.period_account_ids
+            if not Linea.search_count(
+                [
+                    ("account_id", "=", cuenta.id),
+                    ("product_id", "=", False),
+                    ("display_type", "=", "product"),
+                ]
+            )
+        ]
+        if vacias:
+            return {
+                "warning": {
+                    "title": _("Esa cuenta no rescata ninguna factura"),
+                    "message": _(
+                        "No hay ninguna línea sin producto en:\n\n%s\n\n"
+                        "Si hay varias cuentas con el mismo código, son de "
+                        "compañías distintas y solo una lleva el histórico. "
+                        "Compruebe el nombre, no solo el código.\n\n"
+                        "Puede guardar igualmente: la renumeración se "
+                        "ejecutará sin error, pero no cambiará ningún número.",
+                        "\n".join("• %s" % v for v in vacias),
+                    ),
+                }
+            }
 
     period_account_ids = fields.Many2many(
         comodel_name="account.account",
