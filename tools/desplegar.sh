@@ -108,7 +108,7 @@ main() {
     if [ "$dry_run" -eq 0 ] && [ -z "${TMUX:-}" ] && [ -z "${STY:-}" ] \
        && [ "${FORZAR_SIN_TMUX:-0}" != "1" ]; then
         rojo "✗ No estás dentro de tmux."
-        echo "     tmux new -s deploy     # y vuelve a lanzarlo ahí dentro"
+        echo "     tmux new -A -s deploy     # entra o la crea, y relance aquí"
         echo "     (o FORZAR_SIN_TMUX=1 $0 ... si sabes lo que haces)"
         exit 1
     fi
