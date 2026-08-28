@@ -102,8 +102,11 @@ main() {
     fi
 
     # Una caída de SSH a media actualización deja el servicio parado y el
-    # trabajo a medias. Ya pasó una vez.
-    if [ -z "${TMUX:-}" ] && [ -z "${STY:-}" ] && [ "${FORZAR_SIN_TMUX:-0}" != "1" ]; then
+    # trabajo a medias. Ya pasó una vez. Con --dry-run no se exige: no hay nada
+    # que dejar a medias, y obligar a abrir una sesión para una consulta de
+    # solo lectura invita a saltarse el aviso cuando sí importa.
+    if [ "$dry_run" -eq 0 ] && [ -z "${TMUX:-}" ] && [ -z "${STY:-}" ] \
+       && [ "${FORZAR_SIN_TMUX:-0}" != "1" ]; then
         rojo "✗ No estás dentro de tmux."
         echo "     tmux new -s deploy     # y vuelve a lanzarlo ahí dentro"
         echo "     (o FORZAR_SIN_TMUX=1 $0 ... si sabes lo que haces)"
