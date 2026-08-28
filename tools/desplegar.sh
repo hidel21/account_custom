@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+#
+# Despliegue de los módulos propios en producción.
+#
+#   ODOO_DB=MyIntelli ./desplegar.sh              # los dos módulos
+#   ODOO_DB=MyIntelli ./desplegar.sh account_custom
+#   ODOO_DB=MyIntelli ./desplegar.sh --dry-run    # solo dice qué haría
+#
+# ODOO_DB solo hace falta si el odoo.conf no declara db_name, que es el caso
+# en este servidor. Las credenciales se leen del propio conf y de ~/.pgpass.
+#
+# Qué hace, en orden: comprueba el terreno, copia la base y el filestore, trae
+# el código, para el servicio, actualiza, y arranca. Si la actualización falla
+# devuelve el código al punto anterior y vuelve a arrancar, para no dejar
+# producción parada mientras se investiga.
+#
+# Todo el cuerpo va dentro de main() a propósito: bash lee los scripts a
+# trozos, y este se actualiza a sí mismo al hacer «git pull» del repo donde
+# vive. Sin la función, cambiar de tamaño a media ejecución le hace saltar a
+# una línea equivocada.
+
+set -euo pipefail
+
+CONF="${ODOO_CONF:-/opt/odoo18/config/odoo18.conf}"
+PYTHON="${ODOO_PYTHON:-/opt/odoo18/18.0/venv/bin/python3}"
+ODOO_BIN="${ODOO_BIN:-/opt/odoo18/18.0/odoo/odoo-bin}"
+ADDONS="${ODOO_ADDONS:-/opt/odoo18/18.0/extra-addons}"
+BACKUPS="${ODOO_BACKUPS:-/opt/odoo18/backups}"
+SERVICIO="${ODOO_SERVICE:-odoo18}"
+USUARIO="${ODOO_USER:-ubuntu}"
+MODULOS_POR_DEFECTO=(account_custom custom_payroll)
+
+# %b y no %s: los mensajes llevan saltos de línea propios y con %s salen
+# escritos como «\n» en medio del texto.
+rojo()  { printf '\033[31m%b\033[0m\n' "$*"; }
+verde() { printf '\033[32m%b\033[0m\n' "$*"; }
+gris()  { printf '\033[90m%b\033[0m\n' "$*"; }
+titulo(){ printf '\n\033[1m── %s ─────────────────────────────\033[0m\n' "$*"; }
+morir() { rojo "✗ $*"; exit 1; }
+
+# Lee una clave del odoo.conf. Nunca se escriben aquí la base ni las
+# credenciales: se toman de donde ya están, que es la única copia que no puede
+# quedarse desactualizada.
+conf() {
+    sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$CONF" | head -1
+}
+
+main() {
+    local dry_run=0 modulos=()
+    for arg in "$@"; do
+        case "$arg" in
+            --dry-run|-n) dry_run=1 ;;
+            -h|--help) sed -n '2,20p' "$0" | sed 's/^# \?//'; exit 0 ;;
+            -*) morir "opción desconocida: $arg" ;;
+            *)  modulos+=("$arg") ;;
+        esac
+    done
+    [ ${#modulos[@]} -eq 0 ] && modulos=("${MODULOS_POR_DEFECTO[@]}")
+
+    # ---------------------------------------------------------------- terreno
+    titulo "Comprobaciones previas"
+
+    [ -r "$CONF" ] || morir "no encuentro la configuración en $CONF"
+
+    local db user host port datadir
+    # El conf de producción no siempre declara db_name —el nuestro no lo hace—,
+    # y esa es justo la variable con la que no se puede improvisar: apuntar a
+    # la base equivocada es irreversible. O está escrita, o se pasa a mano.
+    db="${ODOO_DB:-$(conf db_name)}"
+    user=$(conf db_user)
+    host=$(conf db_host); port=$(conf db_port); datadir=$(conf data_dir)
+    [ -n "$db" ] || morir \
+        "no sé sobre qué base trabajar: $CONF no declara db_name.
+     Indíquela al lanzarlo, que además deja constancia de cuál se tocó:
+       ODOO_DB=MyIntelli $0 ${modulos[*]}"
+    host="${host:-localhost}"; port="${port:-5432}"
+    datadir="${datadir:-/opt/odoo18/data}"
+
+    echo "  base de datos : $db  ($user@$host:$port)"
+    echo "  módulos       : ${modulos[*]}"
+
+    local crons; crons=$(conf max_cron_threads)
+    if [ "${crons:-1}" = "0" ]; then
+        rojo "  ⚠ max_cron_threads = 0: ninguna acción planificada se ejecutará"
+    fi
+
+    # Una caída de SSH a media actualización deja el servicio parado y el
+    # trabajo a medias. Ya pasó una vez.
+    if [ -z "${TMUX:-}" ] && [ -z "${STY:-}" ] && [ "${FORZAR_SIN_TMUX:-0}" != "1" ]; then
+        rojo "✗ No estás dentro de tmux."
+        echo "     tmux new -s deploy     # y vuelve a lanzarlo ahí dentro"
+        echo "     (o FORZAR_SIN_TMUX=1 $0 ... si sabes lo que haces)"
+        exit 1
+    fi
+
+    for m in "${modulos[@]}"; do
+        [ -d "$ADDONS/$m/.git" ] || morir "$ADDONS/$m no es un repositorio git"
+        local propietario; propietario=$(stat -c %U "$ADDONS/$m/.git")
+        [ "$propietario" = "$USUARIO" ] || rojo "  ⚠ $m pertenece a $propietario, no a $USUARIO"
+    done
+
+    # -w es esencial: sin él psql pide la contraseña por teclado y el script
+    # se queda colgado indefinidamente en lugar de fallar y decir por qué.
+    PGCONNECT_TIMEOUT=10 psql -w -h "$host" -p "$port" -U "$user" -d "$db" \
+        -Atc 'select 1' >/dev/null 2>&1 || morir \
+        "no puedo conectar a $db en $host:$port como $user.
+     Añada la línea a ~/.pgpass y déjelo en chmod 600:
+       $host:$port:$db:$user:LA_CONTRASEÑA"
+    verde "  ✓ conexión a la base, repositorios y tmux"
+
+    # ------------------------------------------------------------ qué cambia
+    titulo "Qué va a cambiar"
+
+    local hay_cambios=0
+    declare -A ANTERIOR
+    for m in "${modulos[@]}"; do
+        cd "$ADDONS/$m"
+        git fetch -q origin
+        ANTERIOR[$m]=$(git rev-parse HEAD)
+        local pendientes; pendientes=$(git rev-list --count HEAD..origin/main)
+        local v_ahora v_nueva
+        v_ahora=$(grep -m1 -oP "['\"]version['\"]\s*:\s*['\"]\K[^'\"]+" __manifest__.py || echo '?')
+        v_nueva=$(git show origin/main:__manifest__.py \
+                  | grep -m1 -oP "['\"]version['\"]\s*:\s*['\"]\K[^'\"]+" || echo '?')
+        if [ "$pendientes" -eq 0 ]; then
+            gris "  $m  $v_ahora  ya está al día"
+        else
+            local plural="commits"; [ "$pendientes" -eq 1 ] && plural="commit"
+            if [ "$v_ahora" = "$v_nueva" ]; then
+                echo "  $m  $v_ahora  ($pendientes $plural, misma versión)"
+            else
+                echo "  $m  $v_ahora → $v_nueva  ($pendientes $plural)"
+            fi
+            git log --oneline --no-decorate HEAD..origin/main | sed 's/^/      /'
+            hay_cambios=1
+        fi
+    done
+
+    if [ "$hay_cambios" -eq 0 ]; then
+        verde "\nNada que desplegar."; exit 0
+    fi
+    if [ "$dry_run" -eq 1 ]; then
+        gris "\n--dry-run: no se ha tocado nada."; exit 0
+    fi
+
+    printf '\n¿Continuar? [s/N] '; read -r respuesta
+    [[ "$respuesta" =~ ^[sSyY]$ ]] || { gris "Cancelado."; exit 0; }
+
+    # --------------------------------------------------------------- respaldo
+    titulo "Copia de seguridad"
+
+    mkdir -p "$BACKUPS"
+    local sello dump
+    sello=$(date +%Y%m%d_%H%M%S)
+    dump="$BACKUPS/pre_deploy_${sello}.dump"
+    pg_dump -w -Fc -h "$host" -p "$port" -U "$user" "$db" > "$dump"
+
+    local tam; tam=$(stat -c %s "$dump")
+    [ "$tam" -gt 1000000 ] || morir "el dump pesa $tam bytes: algo falló. No sigo."
+    echo "  base      $(du -h "$dump" | cut -f1)  $dump"
+
+    if [ -d "$datadir/filestore/$db" ]; then
+        local tar="$BACKUPS/filestore_${sello}.tar.gz"
+        tar -czf "$tar" -C "$datadir/filestore" "$db" 2>/dev/null \
+            || sudo tar -czf "$tar" -C "$datadir/filestore" "$db"
+        echo "  filestore $(du -h "$tar" | cut -f1)  $tar"
+    else
+        rojo "  ⚠ no encuentro el filestore en $datadir/filestore/$db"
+    fi
+    verde "  ✓ respaldo hecho"
+
+    # ----------------------------------------------------------------- código
+    titulo "Traer el código"
+
+    for m in "${modulos[@]}"; do
+        cd "$ADDONS/$m"
+        git reset --hard -q origin/main
+        local v; v=$(grep -m1 -oP "['\"]version['\"]\s*:\s*['\"]\K[^'\"]+" __manifest__.py)
+        echo "  $m  $(git rev-parse --short HEAD)  $v"
+    done
+    verde "  ✓ código actualizado"
+
+    # ------------------------------------------------------------ actualizar
+    titulo "Actualizar los módulos"
+
+    local log="/tmp/despliegue_${sello}.log"
+    local lista; lista=$(IFS=,; echo "${modulos[*]}")
+
+    sudo service "$SERVICIO" stop
+    gris "  servicio parado · actualizando $lista …"
+
+    set +e
+    sudo -u "$USUARIO" "$PYTHON" "$ODOO_BIN" -c "$CONF" -d "$db" \
+        -u "$lista" --stop-after-init --logfile= > "$log" 2>&1
+    local salida=$?
+    set -e
+
+    local errores; errores=$(grep -icE 'ERROR|CRITICAL|Traceback' "$log" || true)
+
+    if [ "$salida" -ne 0 ] || [ "$errores" -ne 0 ]; then
+        rojo "\n✗ La actualización falló (salida $salida, $errores errores)."
+        grep -iE 'ERROR|CRITICAL|Traceback' "$log" | head -8 | sed 's/^/    /'
+        rojo "\nDevolviendo el código al punto anterior…"
+        for m in "${modulos[@]}"; do
+            cd "$ADDONS/$m"
+            git reset --hard -q "${ANTERIOR[$m]}"
+            echo "  $m → $(git rev-parse --short HEAD)"
+        done
+        sudo service "$SERVICIO" start
+        rojo "\nServicio arrancado con el código anterior. El log está en $log"
+        rojo "La base NO se ha restaurado: si quedó tocada, use $dump"
+        exit 1
+    fi
+
+    grep -q 'Modules loaded' "$log" || morir "el log no dice «Modules loaded»; revise $log"
+    verde "  ✓ sin errores · $log"
+
+    # -------------------------------------------------------------- arrancar
+    titulo "Arrancar y comprobar"
+
+    sudo service "$SERVICIO" start
+    for _ in $(seq 1 20); do
+        ss -lntp 2>/dev/null | grep -q python && break
+        sleep 1
+    done
+    sudo service "$SERVICIO" status --no-pager | head -3
+
+    echo
+    psql -w -h "$host" -p "$port" -U "$user" -d "$db" -c \
+        "select name, state, latest_version from ir_module_module
+          where name in ($(printf "'%s'," "${modulos[@]}" | sed 's/,$//')) order by name;"
+
+    verde "\n✓ Despliegue terminado."
+    gris  "  respaldo: $dump"
+    gris  "  log:      $log"
+}
+
+main "$@"
