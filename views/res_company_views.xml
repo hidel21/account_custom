@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Cuando el negocio sigue en otra sociedad, los clientes vienen con él.
+         El periodo y el año de relación se cuentan por compañía, así que sin
+         esto los clientes de siempre aparecen como recién llegados en la
+         sociedad nueva y se les paga la tarifa del primer año.
+
+         Va en su propia pestaña y no junto a la divisa: no es un dato de la
+         ficha de la empresa, es una regla de cómo se cuentan las comisiones,
+         y ahí es donde alguien lo va a buscar. -->
+    <record id="view_company_form_commission_history" model="ir.ui.view">
+        <field name="name">res.company.form.commission.history</field>
+        <field name="model">res.company</field>
+        <field name="inherit_id" ref="base.view_company_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='general_info']" position="after">
+                <page string="Comisiones" name="comisiones_historico">
+                    <group>
+                        <field name="commission_history_company_ids"
+                            widget="many2many_tags"
+                            options="{'no_create': True}"
+                            domain="[('id', '!=', id)]" />
+                    </group>
+                    <div class="text-muted mt8">
+                        Solo afecta a en qué orden se numeran las facturas de
+                        cada cliente y a qué año de relación le corresponde.
+                        No mezcla contabilidad ni mueve ningún importe.
+                        <br />
+                        El enlace funciona en los dos sentidos: basta
+                        declararlo en una de las dos sociedades.
+                    </div>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

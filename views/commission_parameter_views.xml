@@ -41,6 +41,15 @@
                     <field name="counts_for_period" />
                     <field name="year_from" />
                     <field name="year_to" />
+                    <!-- Solo tiene sentido si esta tarifa cuenta: es lo que
+                         rescata las facturas migradas, que se quedaron sin
+                         producto y por eso no se reconocen por su tarifa. -->
+                    <field name="period_account_candidate_ids" invisible="1" />
+                    <field name="period_account_ids"
+                        widget="many2many_tags"
+                        invisible="not counts_for_period"
+                        domain="[('id', 'in', period_account_candidate_ids)]"
+                        options="{'no_create': True}" />
                 </group>
             </xpath>
         </field>

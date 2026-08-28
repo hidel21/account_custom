@@ -1,6 +1,6 @@
 import re
 
-from odoo import api, fields, models
+from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 
 # Conceptos de comisión. Se definen aquí porque los referencian tanto
@@ -41,6 +41,112 @@ class CommissionParameter(models.Model):
         "es su número de orden entre las facturas del cliente que llevan "
         "algún producto con una tarifa marcada aquí. Las de hardware, "
         "instalación o soporte no deben contar.",
+    )
+
+    @api.model
+    def _orphan_line_domain(self):
+        """Qué es una línea del histórico huérfano, en un solo sitio.
+
+        Lo usan el desplegable —para ofrecer solo cuentas que sirven— y el
+        aviso —para no protestar por una que sí sirve—. Si cada uno llevara su
+        propio criterio acabarían discrepando, y una pantalla que ofrece una
+        opción y luego avisa de que está mal es peor que no avisar.
+        """
+        return [
+            ("product_id", "=", False),
+            ("display_type", "=", "product"),
+            ("parent_state", "=", "posted"),
+            ("move_id.move_type", "=", "out_invoice"),
+        ]
+
+    period_account_candidate_ids = fields.Many2many(
+        comodel_name="account.account",
+        string="Cuentas con histórico huérfano",
+        compute="_compute_period_account_candidate_ids",
+        help="Técnico: acota el desplegable de arriba a lo que sirve.",
+    )
+
+    def _compute_period_account_candidate_ids(self):
+        """Cuentas que tienen facturas de cliente sin producto en sus líneas.
+
+        Existe para que elegir la cuenta no sea un ejercicio de adivinanza. El
+        código de cuenta se repite entre compañías y la búsqueda por código
+        solo mira el de la compañía actual, así que la cuenta correcta puede
+        no aparecer aunque esté ahí. Ofreciendo directamente las que tienen
+        líneas huérfanas, el desplegable enseña exactamente lo que sirve —y si
+        sale vacío, eso también es una respuesta: no hay histórico que rescatar
+        en esta base.
+        """
+        filas = (
+            self.env["account.move.line"]
+            .sudo()
+            ._read_group(
+                self._orphan_line_domain(),
+                groupby=["account_id"],
+                aggregates=["__count"],
+            )
+        )
+        cuentas = self.env["account.account"].browse(
+            [cuenta.id for cuenta, total in filas if cuenta and total]
+        )
+        for registro in self:
+            registro.period_account_candidate_ids = cuentas
+
+    @api.onchange("period_account_ids")
+    def _onchange_period_account_ids(self):
+        """Avisa si la cuenta elegida no rescata ninguna factura.
+
+        Hace falta porque el código de cuenta no es único entre compañías: en
+        esta base hay dos cuentas 41355401, «Venta de licencias» con 3.310
+        líneas del histórico y «Ingreso Por Venta de Licencias» con ninguna.
+        Elegir la segunda no rompe nada —y ese es el problema: la
+        renumeración se ejecuta, no falla, y no cambia un solo número—.
+
+        Es un aviso y no un impedimento: puede haber un motivo para declarar
+        una cuenta que hoy está vacía, por ejemplo antes de una migración que
+        todavía no se ha hecho.
+        """
+        Linea = self.env["account.move.line"].sudo()
+        vacias = [
+            cuenta.display_name
+            for cuenta in self.period_account_ids
+            if not Linea.search_count(
+                self._orphan_line_domain() + [("account_id", "=", cuenta.id)]
+            )
+        ]
+        if vacias:
+            return {
+                "warning": {
+                    "title": _("Esa cuenta no rescata ninguna factura"),
+                    "message": _(
+                        "No hay ninguna línea sin producto en:\n\n%s\n\n"
+                        "Si hay varias cuentas con el mismo código, son de "
+                        "compañías distintas y solo una lleva el histórico. "
+                        "Compruebe el nombre, no solo el código.\n\n"
+                        "Puede guardar igualmente: la renumeración se "
+                        "ejecutará sin error, pero no cambiará ningún número.",
+                        "\n".join("• %s" % v for v in vacias),
+                    ),
+                }
+            }
+
+    period_account_ids = fields.Many2many(
+        comodel_name="account.account",
+        relation="commission_parameter_period_account_rel",
+        column1="parameter_id",
+        column2="account_id",
+        string="Cuentas del histórico migrado",
+        help="Solo para facturas que vienen de una migración y se quedaron sin "
+        "producto en sus líneas.\n\n"
+        "Una factura de 2020 traída de otra versión de Odoo no sabe qué "
+        "producto vendió, así que no puede reconocerse por su tarifa y queda "
+        "fuera del conteo: el cliente parece nuevo y se le aplica el primer "
+        "año cuando lleva cinco.\n\n"
+        "Indicando aquí la cuenta de ingreso que usaban esas facturas, vuelven "
+        "a contar. La cuenta sobrevive a las migraciones mucho mejor que la "
+        "referencia del producto, que suele cambiar.\n\n"
+        "Solo afecta a líneas sin producto: una factura nueva siempre lo "
+        "lleva, así que nunca entra por aquí.",
     )
 
     # La condición de año no está en el módulo original: allí "Año 1" y
