@@ -870,6 +870,20 @@ class AccountMove(models.Model):
             "changes": changes,
         }
 
+    def _commission_lines_frozen(self, lines):
+        """¿Hay algo en esta factura cuyo importe ya no se puede mover?
+
+        Liquidada y Cerrada son las exclusiones que conoce este módulo: ese
+        dinero ya salió. Se recalcula la factura **entera** o no se recalcula,
+        porque el cálculo del módulo original reescribe todas sus líneas de una
+        vez; por eso basta con que una esté congelada para saltarla toda.
+
+        Es un método aparte para que ``custom_payroll`` pueda añadir su propio
+        motivo de congelación —una comisión dentro de un recibo ya confirmado—
+        sin que contabilidad tenga que saber nada de nóminas.
+        """
+        return any(line.state in ("paid", "closed") for line in lines)
+
     def _cron_recompute_commissions(
         self, limit=None, only_missing_detail=False, guardar_analitica=True
     ):
@@ -915,9 +929,7 @@ class AccountMove(models.Model):
             lines = move.commission_line_ids
             if not lines:
                 continue
-            # Liquidada y Cerrada son las dos únicas exclusiones: ese dinero
-            # ya salió y su importe no se puede mover.
-            if any(line.state in ("paid", "closed") for line in lines):
+            if self._commission_lines_frozen(lines):
                 skipped_paid += 1
                 continue
             if only_missing_detail and lines.detail_ids:

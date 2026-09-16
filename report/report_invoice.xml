@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!--
+        Las columnas de las líneas se desbordaban y la cantidad se comía al
+        precio unitario. No era culpa del ancho: era que la plantilla imprime
+        esos dos campos con **la precisión configurada del campo**, y en esta
+        base está en 15 decimales para cantidades y 9 para precios. Una cantidad
+        de 850 salía como «850,0000000000054».
+
+        El ruido de los últimos decimales es real —viene de operaciones en coma
+        flotante sobre las cantidades— y no se arregla redondeando el dato: se
+        arregla no enseñándolo. Una factura se lee con dos decimales.
+
+        No se toca la precisión decimal del sistema, que sería el arreglo
+        aparente y el peligroso: esos dígitos afectan al redondeo al guardar, y
+        hay precios que de verdad usan seis decimales (3051,779420). Bajarlos
+        cambiaría importes ya facturados.
+    -->
+    <template id="report_invoice_document_decimales"
+              inherit_id="account.report_invoice_document">
+
+        <xpath expr="//span[@t-field='line.quantity']" position="attributes">
+            <attribute name="t-options">{"widget": "float", "precision": 2}</attribute>
+        </xpath>
+
+        <xpath expr="//span[@t-field='line.price_unit']" position="attributes">
+            <attribute name="t-options">{"widget": "float", "precision": 2}</attribute>
+        </xpath>
+
+        <!--
+            Con los decimales a raya las columnas ya caben, pero se les fija un
+            ancho mínimo igualmente: una descripción larga como la de estos
+            servicios vuelve a estrujar las numéricas, y el resultado es el
+            mismo choque de cifras que se veía.
+        -->
+        <xpath expr="//th[@name='th_quantity']" position="attributes">
+            <attribute name="style">min-width: 4.5rem;</attribute>
+        </xpath>
+
+        <xpath expr="//th[@name='th_priceunit']" position="attributes">
+            <attribute name="style">min-width: 6rem;</attribute>
+        </xpath>
+
+        <xpath expr="//th[@name='th_subtotal']" position="attributes">
+            <attribute name="style">min-width: 7rem;</attribute>
+        </xpath>
+
+    </template>
+
+</odoo>
