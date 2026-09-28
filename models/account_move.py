@@ -215,6 +215,12 @@ class AccountMove(models.Model):
                     ("commercial_partner_id", "=", partner_id),
                     ("move_type", "=", "out_invoice"),
                     ("state", "=", "posted"),
+                    # Una factura revertida no ocupa posición: se anuló, y lo
+                    # que se anula no cuenta como un mes de servicio. Antes sí
+                    # contaba, y por eso el periodo se adelantaba —a un cliente
+                    # se le decía «mes 3» cuando iba por el 2—. Las canceladas
+                    # ya quedaban fuera por el estado.
+                    ("payment_state", "!=", "reversed"),
                 ]
                 + criterio,
                 order="invoice_date asc, id asc",
