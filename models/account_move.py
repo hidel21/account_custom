@@ -174,7 +174,7 @@ class AccountMove(models.Model):
             "decir a qué cliente corresponde el servicio: es lo que permite "
             "numerar el licenciamiento por cliente y abrir la facturación por "
             "cliente final.\n\n"
-            "El campo está en la pestaña de comisiones, «Cliente final»."
+            "El campo «Cliente final» sale justo debajo del cliente."
             % (
                 ", ".join(sin_cliente.mapped(lambda m: m.name or "la factura")),
                 ", ".join(set(sin_cliente.mapped("commercial_partner_id.name"))),

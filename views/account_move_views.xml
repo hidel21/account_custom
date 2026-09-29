@@ -26,11 +26,8 @@
                              y el año que salen debajo se cuentan sobre él, y
                              sin verlo ahí no hay forma de entender por qué
                              una factura a SINERGY dice «mes 3». -->
-                        <field name="commission_end_customer_id"
-                               options="{'no_quick_create': True}"
-                               placeholder="El mismo cliente de la factura"
-                               required="commission_partner_is_integrator"/>
-                        <field name="commission_partner_is_integrator" invisible="1"/>
+                        <field name="commission_end_customer_id" readonly="1"
+                               placeholder="El mismo cliente de la factura"/>
                         <field name="commission_sequence" readonly="1"/>
                         <field name="commission_client_year" readonly="1"/>
                     </group>
@@ -96,6 +93,33 @@
                 </div>
             </xpath>
 
+        </field>
+    </record>
+
+
+    <!-- El cliente final, donde de verdad se factura.
+         Estaba solo en la pestaña de comisiones, que las analistas no abren al
+         emitir. Un campo obligatorio escondido en otra pestaña no se rellena:
+         se tropieza con el aviso al contabilizar y hay que ir a buscarlo.
+         Aquí sale justo debajo del cliente, y solo cuando hace falta: en las
+         facturas directas no aparece y la pantalla queda como siempre. -->
+    <record id="view_move_form_end_customer" model="ir.ui.view">
+        <field name="name">account.move.form.end.customer</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form" />
+        <field name="arch" type="xml">
+            <field name="partner_id" position="after">
+                <field name="commission_partner_is_integrator" invisible="1" />
+                <field name="commission_end_customer_id"
+                       invisible="not commission_partner_is_integrator"
+                       required="commission_partner_is_integrator"
+                       options="{'no_quick_create': True}"
+                       context="{'default_is_company': True}"
+                       placeholder="¿Para qué cliente es este servicio?"
+                       help="Este cliente factura por cuenta de otros. Indique a
+                             quién se le presta el servicio: es lo que cuenta
+                             los meses de su licenciamiento." />
+            </field>
         </field>
     </record>
 
