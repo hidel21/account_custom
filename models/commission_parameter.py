@@ -307,3 +307,73 @@ class CommissionParameter(models.Model):
             if tramo and tramo[0] <= amount < tramo[1]:
                 return concept
         return self.browse()
+
+    # ------------------------------------------------------------------
+    # Comisión mínima del concepto
+    # ------------------------------------------------------------------
+    # El módulo original ya lleva un mínimo en cada regla de producto
+    # (``product.commission.line.minimum_amount``), pero configurarlo ahí
+    # obliga a repetirlo en las decenas de reglas que cuelgan del mismo
+    # concepto. Este mínimo se declara una sola vez, en el concepto, y vale
+    # para todas sus reglas. Cuando los dos existen manda el más alto.
+    #
+    # Lo pidieron Recursos Humanos, Yeny y Xilean el 29-09-2026: soporte,
+    # instalación e implementación no bajan de 50.000 pesos.
+
+    minimum_amount = fields.Monetary(
+        string="Comisión mínima",
+        currency_field="minimum_currency_id",
+        help="Suelo de la comisión de este concepto. Si el cálculo sale por "
+        "debajo, se sube hasta aquí.\n\n"
+        "Se aplica a todas las reglas de producto que usen este parámetro, "
+        "así que no hace falta repetirlo en cada una. Si una regla lleva "
+        "además su propio mínimo, se usa el mayor de los dos.\n\n"
+        "Dejarlo en cero es no tener mínimo.",
+    )
+
+    minimum_currency_id = fields.Many2one(
+        comodel_name="res.currency",
+        string="Moneda del mínimo",
+        default=lambda self: self.env.company.currency_id,
+        help="Moneda en la que está expresado el mínimo. Hace falta porque se "
+        "factura en pesos, dólares y bolívares: un mínimo de 50.000 pensado "
+        "en pesos no puede aplicarse tal cual a una factura en dólares.",
+    )
+
+    # El alcance del suelo se acordó explícitamente, y en sentido contrario a
+    # como estaba implementado hasta el 29-09-2026. Se deja como opción, y no
+    # como una constante, porque es justo la clase de decisión que se
+    # reconsidera: quien la cambie no debería tener que tocar código.
+    minimum_scope = fields.Selection(
+        selection=[
+            ("total", "Sobre el total a repartir"),
+            ("employee", "Por comercial"),
+        ],
+        string="El mínimo aplica",
+        default="total",
+        required=True,
+        help="Sobre qué importe se mide el mínimo en los conceptos que se "
+        "reparten entre el equipo.\n\n"
+        "• Sobre el total a repartir: la comisión del concepto sube hasta el "
+        "mínimo y luego se divide. Con cinco comerciales y un mínimo de "
+        "50.000, la factura paga 50.000 y a cada uno le llegan 10.000.\n"
+        "• Por comercial: cada uno cobra al menos el mínimo, así que la "
+        "factura acaba pagando el mínimo multiplicado por el número de "
+        "comerciales. Con el mismo ejemplo, 250.000.\n\n"
+        "En los conceptos que no se reparten las dos opciones dan lo mismo.",
+    )
+
+    def _minimum_in(self, currency, company, date):
+        """El mínimo de este concepto, ya en la moneda que se pide.
+
+        Devuelve ``0.0`` si no hay mínimo configurado. Convertir aquí —y no en
+        quien lo usa— mantiene en un solo sitio la parte delicada: el mínimo
+        vive en su propia moneda y la comisión en la de la factura.
+        """
+        self.ensure_one()
+        if not self.minimum_amount:
+            return 0.0
+        origen = self.minimum_currency_id
+        if not origen or not currency or origen == currency:
+            return self.minimum_amount
+        return origen._convert(self.minimum_amount, currency, company, date)

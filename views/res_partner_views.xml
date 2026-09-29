@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- La marca de integrador va en la pestaña de Ventas y Compras, junto al
+         resto de condiciones comerciales del cliente. No es un dato de
+         contacto: cambia cómo se factura. -->
+    <record id="view_partner_form_integrator" model="ir.ui.view">
+        <field name="name">res.partner.form.integrator</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='sales_purchases']//group[@name='sale']"
+                   position="inside">
+                <field name="commission_is_integrator" />
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_res_partner_filter_integrator" model="ir.ui.view">
+        <field name="name">res.partner.search.integrator</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_res_partner_filter" />
+        <field name="arch" type="xml">
+            <filter name="type_company" position="after">
+                <separator />
+                <filter name="filter_integrator" string="Integradores"
+                        domain="[('commission_is_integrator', '=', True)]" />
+            </filter>
+        </field>
+    </record>
+
+</odoo>

@@ -26,11 +26,15 @@ Aquí se añade:
 * Base de la comisión y porcentaje efectivo en la línea de comisión, visibles en
   el Reporte de Comisiones.
 * Periodo (mes y año) que se liquida, para las comisiones de licenciamiento.
+* Cliente final en la factura, para los integradores: el periodo y la
+  facturación se cuentan por el cliente al que se le presta el servicio, no
+  por el que paga la factura.
+* Comisión mínima por concepto, aplicada sobre el total a repartir.
 """,
     "author": "Hidelberg Martinez",
     "website": "https://intelli-next.com",
     "category": "Accounting/Accounting",
-    "version": "18.0.3.10.0",
+    "version": "18.0.4.0.0",
     "license": "LGPL-3",
     "depends": [
         "account",
@@ -47,7 +51,9 @@ Aquí se añade:
         "views/product_template_views.xml",
         "views/invoice_commission_detail_views.xml",
         "views/invoice_commission_line_views.xml",
+        "views/res_partner_views.xml",
         "views/account_move_views.xml",
+        "views/account_move_search_views.xml",
         "views/account_move_line_views.xml",
         "report/report_invoice.xml",
     ],

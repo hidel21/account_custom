@@ -3,6 +3,7 @@ import logging
 from dateutil.relativedelta import relativedelta
 
 from odoo import api, fields, models
+from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -45,6 +46,47 @@ class AccountMove(models.Model):
         "que corresponde la comisión.",
     )
 
+    # ------------------------------------------------------------------
+    # Cliente final
+    # ------------------------------------------------------------------
+    # Se factura al integrador porque es quien paga, pero el servicio es de
+    # un cliente final concreto. Sin separarlos, todas las facturas de SINERGY
+    # son del mismo cliente: salía por el mes 126 de licenciamiento cuando
+    # cada uno de sus clientes finales va por el suyo, y la facturación no se
+    # podía abrir por cliente final. Acordado el 29-09-2026.
+
+    commission_end_customer_id = fields.Many2one(
+        comodel_name="res.partner",
+        string="Cliente final",
+        index=True,
+        tracking=True,
+        check_company=False,
+        help="A quién se le presta de verdad el servicio, cuando no es el "
+        "mismo al que se le factura.\n\n"
+        "En las facturas a un integrador es obligatorio: es este cliente, y "
+        "no el integrador, el que cuenta para el periodo de licenciamiento y "
+        "el que agrupa la facturación.\n\n"
+        "Dejarlo vacío significa que el cliente final es el propio cliente de "
+        "la factura.",
+    )
+
+    commission_partner_is_integrator = fields.Boolean(
+        string="El cliente es integrador",
+        related="commercial_partner_id.commission_is_integrator",
+        help="Técnico: hace obligatorio el cliente final en el formulario.",
+    )
+
+    commission_client_id = fields.Many2one(
+        comodel_name="res.partner",
+        string="Cliente a efectos de comisión",
+        compute="_compute_commission_client_id",
+        store=True,
+        index=True,
+        help="Técnico: el cliente final si está indicado y el cliente de la "
+        "factura si no. Es el que se usa para numerar y agrupar, de modo que "
+        "quien consulta no tenga que mirar dos campos.",
+    )
+
     commission_sequence = fields.Integer(
         string="Secuencia",
         compute="_compute_client_history",
@@ -79,6 +121,69 @@ class AccountMove(models.Model):
         help="Una fila por empleado y concepto, con la base y el porcentaje "
         "con los que se calculó cada comisión.",
     )
+
+    # ------------------------------------------------------------------
+    # Cliente final
+    # ------------------------------------------------------------------
+
+    @api.depends("commission_end_customer_id", "commercial_partner_id")
+    def _compute_commission_client_id(self):
+        """Un solo campo que responde «¿de quién es esta factura?».
+
+        Se normaliza al contacto comercial —la empresa, no la sede ni la
+        persona— porque es como se cuenta el histórico: dos facturas a dos
+        sedes de Crepes & Waffles son del mismo cliente.
+        """
+        for move in self:
+            cliente = move.commission_end_customer_id or move.commercial_partner_id
+            move.commission_client_id = cliente.commercial_partner_id or cliente
+
+    @api.onchange("partner_id")
+    def _onchange_partner_id_end_customer(self):
+        """Limpia el cliente final al cambiar de cliente.
+
+        Dejarlo puesto es peor que dejarlo vacío: la factura saldría numerada
+        contra el cliente final del cliente anterior y nadie lo notaría.
+        """
+        if (
+            self.commission_end_customer_id
+            and self.commission_end_customer_id != self.commercial_partner_id
+            and not self.commercial_partner_id.commission_is_integrator
+        ):
+            self.commission_end_customer_id = False
+
+    def _check_end_customer(self):
+        """Los integradores no pueden facturar sin decir para quién.
+
+        Solo se exige a ellos. Obligarlo en las 6.800 facturas directas sería
+        pedir que alguien repita el nombre del cliente en dos sitios, y un
+        campo que se rellena por inercia deja de significar nada.
+        """
+        sin_cliente = self.filtered(
+            lambda m: (
+                m.move_type in ("out_invoice", "out_refund")
+                and m.commercial_partner_id.commission_is_integrator
+                and not m.commission_end_customer_id
+            )
+        )
+        if not sin_cliente:
+            return
+        raise UserError(
+            "Falta el cliente final en %s.\n\n"
+            "%s está marcado como integrador, así que sus facturas tienen que "
+            "decir a qué cliente corresponde el servicio: es lo que permite "
+            "numerar el licenciamiento por cliente y abrir la facturación por "
+            "cliente final.\n\n"
+            "El campo está en la pestaña de comisiones, «Cliente final»."
+            % (
+                ", ".join(sin_cliente.mapped(lambda m: m.name or "la factura")),
+                ", ".join(set(sin_cliente.mapped("commercial_partner_id.name"))),
+            )
+        )
+
+    def _post(self, soft=True):
+        self._check_end_customer()
+        return super()._post(soft=soft)
 
     # ------------------------------------------------------------------
     # Periodo del cliente
@@ -131,7 +236,7 @@ class AccountMove(models.Model):
         return params.period_account_ids
 
     @api.depends(
-        "commercial_partner_id",
+        "commission_client_id",
         "company_id",
         "invoice_date",
         "move_type",
@@ -169,12 +274,16 @@ class AccountMove(models.Model):
             if (
                 move.move_type != "out_invoice"
                 or move.state != "posted"
-                or not move.commercial_partner_id
+                or not move.commission_client_id
             ):
                 move.commission_sequence = 0
                 move.commission_client_year = 0
                 continue
-            key = (move.company_id.id, move.commercial_partner_id.id)
+            # Se agrupa por el cliente FINAL, no por el de la factura. En un
+            # integrador son cosas distintas: SINERGY tiene una sola ficha y
+            # detrás varios clientes finales, cada uno con su propio contrato
+            # y su propia cuenta de meses.
+            key = (move.company_id.id, move.commission_client_id.id)
             grouped[key] = grouped.get(key, self.browse()) | move
 
         # Una factura cuenta si lleva un producto con tarifa marcada o si es
@@ -212,7 +321,7 @@ class AccountMove(models.Model):
             siblings = self.sudo().search(
                 [
                     ("company_id", "in", companias.ids),
-                    ("commercial_partner_id", "=", partner_id),
+                    ("commission_client_id", "=", partner_id),
                     ("move_type", "=", "out_invoice"),
                     ("state", "=", "posted"),
                     # Una factura revertida no ocupa posición: se anuló, y lo
@@ -806,14 +915,14 @@ class AccountMove(models.Model):
 
             before = {line.id: line.commission_amount for line in lines}
             # El cálculo del módulo original deja TODAS las líneas en
-            # «calculada», así que se lleva por delante las marcas que puso
-            # alguien a mano. Se anotan antes para devolverlas después: una
-            # comisión que Recursos Humanos apartó no debe volver al circuito
-            # porque se haya recalculado la factura.
+            # «calculada», así que se lleva por delante la marca de En Mora,
+            # que es la única que se pone a mano. Se anota antes para
+            # devolverla después: una comisión cuya factura lleva meses sin
+            # cobrarse no vuelve al circuito porque alguien recalcule.
             marcadas = {
                 line.id: line.state
                 for line in lines
-                if line.state in ("out_of_cycle", "overdue")
+                if line.state == "overdue"
             }
             try:
                 # Un savepoint por factura: si una falla, el lote continúa.
@@ -943,14 +1052,14 @@ class AccountMove(models.Model):
 
             before = {line.id: line.commission_amount for line in lines}
             # El cálculo del módulo original deja TODAS las líneas en
-            # «calculada», así que se lleva por delante las marcas puestas a
-            # mano. Se anotan antes para devolverlas después: una comisión que
-            # Recursos Humanos apartó no debe volver al circuito solo porque se
-            # haya recalculado su factura.
+            # «calculada», así que se lleva por delante la marca de En Mora,
+            # que es la única que se pone a mano. Se anota antes para
+            # devolverla después: una comisión cuya factura lleva meses sin
+            # cobrarse no vuelve al circuito solo porque alguien recalcule.
             marcadas = {
                 line.id: line.state
                 for line in lines
-                if line.state in ("out_of_cycle", "overdue")
+                if line.state == "overdue"
             }
             try:
                 # Un savepoint por factura: si una falla, el lote continúa.
@@ -1109,18 +1218,24 @@ class AccountMove(models.Model):
         return investment
 
     def _apply_minimum_commission(self, commission_amount, rule, inv_line):
-        """Sube la comisión hasta el mínimo de la regla, si no lo alcanza.
+        """Sube la comisión hasta el mínimo, si no lo alcanza.
 
-        En instalación hay trabajos pequeños cuya comisión sale ridícula, así
-        que cada regla puede llevar un suelo. Dos decisiones de negocio que se
-        tomaron explícitamente y que conviene no perder de vista:
+        En instalación y soporte hay trabajos pequeños cuya comisión sale
+        ridícula, así que hay un suelo. Tres cosas que conviene no perder de
+        vista:
 
-        * **El suelo es por comercial, no por concepto.** En los conceptos que
-          se reparten entre el equipo eso significa multiplicar: si cinco
-          comerciales se reparten 75.900 y el mínimo son 50.000, la factura
-          pasa a pagar 250.000. Por eso el mínimo se convierte en «mínimo por
-          el número de elegibles» antes de mandarlo al reparto, que es lo que
-          hace que a cada uno le llegue el suelo entero.
+        * **El suelo se mide sobre el total a repartir.** Si cinco comerciales
+          se reparten 12.000 y el mínimo son 50.000, la factura paga 50.000 y
+          a cada uno le llegan 10.000. Hasta el 29-09-2026 esto funcionaba al
+          revés —el mínimo era por comercial y la factura acababa pagando
+          250.000—, y en esa reunión Xilean lo dejó explícito: «el piso mínimo
+          aplica sobre el monto total de la comisión a repartir, no por
+          persona ni sobre la base imponible». Quien necesite el
+          comportamiento anterior lo tiene en el concepto, en «El mínimo
+          aplica».
+        * **El mínimo puede venir de dos sitios.** De la regla del producto,
+          como siempre, y del concepto, que es donde se configura una vez para
+          todas sus reglas. Manda el más alto de los dos.
         * **Un cero también sube.** Si la regla aplica pero el cálculo da cero
           —base cero, porcentaje cero—, se paga el mínimo igual.
 
@@ -1130,39 +1245,28 @@ class AccountMove(models.Model):
         siguen en cero con su aviso, que es lo correcto: no hay trabajo
         comisionable, hay un error de configuración.
         """
-        minimo = rule.minimum_amount
-        if not minimo:
-            return commission_amount
+        moneda_factura = inv_line.currency_id or self.currency_id
+        compania = self.company_id or self.env.company
+        fecha = self.invoice_date or fields.Date.context_today(self)
 
         # El mínimo está en la moneda de la regla y la comisión en la de la
         # factura. Sin convertir, un mínimo de 50.000 pesos aplicado a una
         # factura en dólares sería una barbaridad.
-        moneda_factura = inv_line.currency_id or self.currency_id
-        if rule.currency_id and moneda_factura and rule.currency_id != moneda_factura:
-            convertido = rule.currency_id._convert(
-                minimo,
-                moneda_factura,
-                self.company_id or self.env.company,
-                self.invoice_date or fields.Date.context_today(self),
-            )
-            if convertido == minimo:
-                # Odoo devuelve el mismo importe cuando no encuentra tasa, así
-                # que un mínimo pensado en pesos se aplicaría tal cual sobre una
-                # factura en otra moneda. Lo sano es poner el mínimo en la
-                # moneda de cada regla y no depender de la conversión.
-                _logger.warning(
-                    "account_custom: %s — el mínimo de la regla «%s» está en %s "
-                    "y la factura en %s, pero la conversión no cambió el "
-                    "importe: probablemente falte la tasa de cambio. Se aplican "
-                    "%.2f %s tal cual.",
-                    self.name,
-                    rule.parameter_id.name or "?",
-                    rule.currency_id.name,
-                    moneda_factura.name,
-                    minimo,
-                    moneda_factura.name,
-                )
-            minimo = convertido
+        minimo = self._minimum_in_invoice_currency(
+            rule.minimum_amount, rule.currency_id, moneda_factura, compania, fecha,
+            "la regla «%s»" % (rule.parameter_id.name or "?"),
+        )
+        minimo = max(
+            minimo,
+            self._minimum_in_invoice_currency(
+                rule.parameter_id.minimum_amount,
+                rule.parameter_id.minimum_currency_id,
+                moneda_factura, compania, fecha,
+                "el concepto «%s»" % (rule.parameter_id.name or "?"),
+            ),
+        )
+        if not minimo:
+            return commission_amount
 
         elegibles = self.commission_line_ids.filtered(
             lambda emp: (
@@ -1179,21 +1283,55 @@ class AccountMove(models.Model):
 
         divisor = len(elegibles) if rule.employee_divisible else 1
         por_comercial = commission_amount / divisor
-        if por_comercial >= minimo:
-            return commission_amount
 
-        subido = minimo * divisor
+        if rule.parameter_id.minimum_scope == "employee":
+            if por_comercial >= minimo:
+                return commission_amount
+            subido = minimo * divisor
+            reparto = "%.2f por comercial × %s" % (minimo, divisor)
+        else:
+            if commission_amount >= minimo:
+                return commission_amount
+            subido = minimo
+            reparto = (
+                "%.2f al total, que se reparte entre %s" % (minimo, divisor)
+                if divisor > 1
+                else "%.2f al total" % minimo
+            )
+
         _logger.info(
-            "account_custom: %s — «%s» sube de %.2f a %.2f por el mínimo de "
-            "%.2f por comercial (%s elegible(s)).",
+            "account_custom: %s — «%s» sube de %.2f a %.2f por el mínimo de %s.",
             self.name,
             rule.parameter_id.name or "?",
             commission_amount,
             subido,
-            minimo,
-            len(elegibles),
+            reparto,
         )
         return subido
+
+    def _minimum_in_invoice_currency(
+        self, minimo, moneda_minimo, moneda_factura, compania, fecha, origen
+    ):
+        """Pasa un mínimo a la moneda de la factura, avisando si no se pudo.
+
+        Odoo devuelve el mismo importe cuando no encuentra tasa, así que un
+        mínimo pensado en pesos se aplicaría tal cual sobre una factura en
+        dólares sin que nada lo delate. Aquí se detecta y se registra.
+        """
+        if not minimo:
+            return 0.0
+        if not moneda_minimo or not moneda_factura or moneda_minimo == moneda_factura:
+            return minimo
+        convertido = moneda_minimo._convert(minimo, moneda_factura, compania, fecha)
+        if convertido == minimo:
+            _logger.warning(
+                "account_custom: %s — el mínimo de %s está en %s y la factura "
+                "en %s, pero la conversión no cambió el importe: probablemente "
+                "falte la tasa de cambio. Se aplican %.2f %s tal cual.",
+                self.name, origen, moneda_minimo.name, moneda_factura.name,
+                minimo, moneda_factura.name,
+            )
+        return convertido
 
     def _distribute_commission(
         self, commission_amount, rule, line_commissions, inv_line

@@ -2,19 +2,25 @@
 #
 # Tres de los valores técnicos —draft, calculated y paid— ya existían en
 # ``intelli_commision`` y los usa su integración con nómina, así que no se
-# tocan: solo cambia cómo se leen. Los otros tres se añaden aquí.
+# tocan: solo cambia cómo se leen. Los otros dos se añaden aquí.
 #
 # Quién mueve cada estado importa: los que dependen de una fecha los pone solo
 # el módulo ``custom_payroll`` a partir de hechos registrados (cuándo pagó el
 # cliente, cuándo se liquidó al comercial, cuándo se cerró el lote). Los otros
-# tres se marcan a mano.
+# dos se marcan a mano.
+#
+# «Fuera de Corte» se retiró el 29-09-2026 por acuerdo de Recursos Humanos,
+# Yeny y Xilean. Nunca sumó al comercial: era un aviso de color que obligaba a
+# devolver la comisión a «Por Liquidar» a mano para poder pagarla. Lo que
+# pretendía resolver —una factura de abril cobrada en septiembre— lo resuelve
+# ya el propio circuito: la comisión entra en la nómina del mes en que se
+# cobra, sin necesidad de apartarla antes.
 COMMISSION_STATES = [
     ('draft', 'Borrador'),
     ('calculated', 'Por Cobrar'),
     ('client_paid', 'Por Liquidar'),
     ('paid', 'Liquidada'),
     ('closed', 'Cerrada'),
-    ('out_of_cycle', 'Fuera de Corte'),
     ('overdue', 'En Mora'),
 ]
 
@@ -26,8 +32,8 @@ COMMISSION_STATE_HELP = """Recorrido de una comisión:
 * Por Cobrar: ya está calculada, pero el cliente aún no ha pagado la factura.
 * Por Liquidar: el cliente pagó. La comisión ya se puede llevar a nómina.
 * Liquidada: se le pagó al comercial. Lo marca la fecha de liquidación.
+  Marcarla a mano antes de que el cliente pague autoriza su pago por \
+adelantado: la comisión entra en la nómina igual.
 * Cerrada: el lote de nómina en el que se liquidó ya está cerrado.
-* Fuera de Corte: el cliente pagó después del cierre de nómina, así que se \
-liquida en la siguiente.
 * En Mora: el cliente lleva meses sin pagar la factura y la comisión queda \
 en espera."""

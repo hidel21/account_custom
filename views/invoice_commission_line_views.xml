@@ -82,8 +82,7 @@
                  y encima dejaba la insignia gris: se leía justo al revés.
 
                  El módulo base solo coloreaba tres estados, así que Por
-                 Liquidar, Cerrada, Fuera de Corte y En Mora salían sin
-                 distinguir. -->
+                 Liquidar, Cerrada y En Mora salían sin distinguir. -->
             <xpath expr="//list" position="attributes">
                 <attribute name="decoration-muted"></attribute>
                 <attribute name="decoration-info"></attribute>
@@ -94,7 +93,6 @@
                 <attribute name="decoration-muted">state in ('draft', 'calculated', 'closed')</attribute>
                 <attribute name="decoration-info">state == 'client_paid'</attribute>
                 <attribute name="decoration-success">state == 'paid'</attribute>
-                <attribute name="decoration-warning">state == 'out_of_cycle'</attribute>
                 <attribute name="decoration-danger">state == 'overdue'</attribute>
             </field>
 
@@ -115,6 +113,7 @@
                 <button name="action_open_invoice" type="object"
                     icon="fa-external-link" title="Abrir la factura"
                     invisible="not invoice_id" />
+                <field name="end_customer_id" optional="hide" />
                 <field name="commission_period_name" optional="show" />
                 <field name="commission_sequence" optional="show" />
                 <field name="client_year" optional="hide" />
@@ -161,8 +160,6 @@
                     domain="[('state', '=', 'paid')]" />
                 <filter name="filter_closed" string="Cerrada"
                     domain="[('state', '=', 'closed')]" />
-                <filter name="filter_out_of_cycle" string="Fuera de Corte"
-                    domain="[('state', '=', 'out_of_cycle')]" />
                 <filter name="filter_overdue" string="En Mora"
                     domain="[('state', '=', 'overdue')]" />
             </xpath>

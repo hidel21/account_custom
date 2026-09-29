@@ -22,6 +22,15 @@
                         <field name="commission_period_name" readonly="1"/>
                     </group>
                     <group string="Cliente">
+                        <!-- El cliente final va arriba del todo: la secuencia
+                             y el año que salen debajo se cuentan sobre él, y
+                             sin verlo ahí no hay forma de entender por qué
+                             una factura a SINERGY dice «mes 3». -->
+                        <field name="commission_end_customer_id"
+                               options="{'no_quick_create': True}"
+                               placeholder="El mismo cliente de la factura"
+                               required="commission_partner_is_integrator"/>
+                        <field name="commission_partner_is_integrator" invisible="1"/>
                         <field name="commission_sequence" readonly="1"/>
                         <field name="commission_client_year" readonly="1"/>
                     </group>
@@ -56,7 +65,6 @@
                      cobrado al cliente y pendiente de liquidar. -->
                 <attribute name="decoration-muted">state in ('draft', 'calculated', 'closed')</attribute>
                 <attribute name="decoration-info">state == 'client_paid'</attribute>
-                <attribute name="decoration-warning">state == 'out_of_cycle'</attribute>
                 <attribute name="decoration-success">state == 'paid'</attribute>
                 <attribute name="decoration-danger">state == 'overdue'</attribute>
             </xpath>

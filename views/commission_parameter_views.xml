@@ -14,6 +14,9 @@
                 <field name="payment_frequency" optional="show" />
                 <field name="payment_interval" optional="hide"
                     column_invisible="False" />
+                <field name="minimum_amount" optional="show" />
+                <field name="minimum_currency_id" column_invisible="True" />
+                <field name="minimum_scope" optional="hide" />
                 <field name="counts_for_period" optional="show" />
                 <field name="year_from" optional="show" />
                 <field name="year_to" optional="show" />
@@ -36,6 +39,19 @@
                         required="payment_frequency == 'custom'" />
                     <field name="sequence" />
                     <field name="active" widget="boolean_toggle" />
+                </group>
+                <group string="Comisión mínima">
+                    <!-- Acordado el 29-09-2026: soporte, instalación e
+                         implementación no bajan de 50.000 pesos, y ese suelo
+                         se mide sobre el total a repartir, no por persona. -->
+                    <label for="minimum_amount" />
+                    <div class="o_row">
+                        <field name="minimum_amount" nolabel="1" />
+                        <field name="minimum_currency_id" nolabel="1"
+                            options="{'no_create': True, 'no_open': True}" />
+                    </div>
+                    <field name="minimum_scope"
+                        invisible="not minimum_amount" />
                 </group>
                 <group string="Periodo y año">
                     <field name="counts_for_period" />

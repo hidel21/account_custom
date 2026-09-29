@@ -125,6 +125,13 @@ class InvoiceCommissionDetail(models.Model):
         related='commission_line_id.partner_id',
         store=True)
 
+    end_customer_id = fields.Many2one(
+        comodel_name='res.partner',
+        string='Cliente final',
+        related='commission_line_id.end_customer_id',
+        store=True,
+        index=True)
+
     invoice_date = fields.Date(
         string='Fecha Factura',
         related='commission_line_id.invoice_date',

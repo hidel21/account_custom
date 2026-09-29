@@ -21,6 +21,7 @@
                                 <field name="percentage" optional="show" />
                                 <field name="amount" optional="show" sum="Total Comisión" />
                                 <field name="employee_divisible" optional="hide" />
+                                <field name="end_customer_id" optional="hide" />
                                 <field name="invoice_date" optional="hide" />
                                 <field name="payment_date_invoice" optional="show" />
                                 <field name="commission_period_name" optional="show" />
@@ -28,7 +29,6 @@
                                 <field name="state" optional="show" widget="badge"
                                         decoration-success="state == 'paid'"
                                         decoration-info="state == 'client_paid'"
-                                        decoration-warning="state == 'out_of_cycle'"
                                         decoration-danger="state == 'overdue'"
                                         decoration-muted="state in ('draft', 'calculated', 'closed')" />
                                 <field name="currency_id" column_invisible="True" />

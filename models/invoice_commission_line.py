@@ -70,6 +70,18 @@ class InvoiceCommissionLine(models.Model):
         index=True,
         help=COMMISSION_STATE_HELP)
 
+    # El cliente por el que cuenta esta comisión: el final si la factura lo
+    # indica, y el de la factura si no. Almacenado para poder agrupar por él
+    # en el reporte sin atravesar la factura en cada fila.
+    end_customer_id = fields.Many2one(
+        comodel_name='res.partner',
+        string='Cliente final',
+        related='invoice_id.commission_client_id',
+        store=True,
+        index=True,
+        help="A quién se le prestó el servicio. En las facturas a un "
+             "integrador no es el mismo que el cliente de la factura.")
+
     client_year = fields.Integer(
         string='Año del Cliente',
         related='invoice_id.commission_client_year',
