@@ -142,22 +142,39 @@ class AccountMove(models.Model):
     def _onchange_partner_id_end_customer(self):
         """Limpia el cliente final al cambiar de cliente.
 
-        Dejarlo puesto es peor que dejarlo vacío: la factura saldría numerada
-        contra el cliente final del cliente anterior y nadie lo notaría.
+        El cliente final pertenece a la relación con ese cliente concreto.
+        Dejarlo puesto al cambiar de cliente es peor que dejarlo vacío: la
+        factura saldría contada contra el cliente final del anterior y nadie
+        lo notaría. Se limpia siempre, también al duplicar una factura y
+        cambiarle el destinatario.
         """
-        if (
-            self.commission_end_customer_id
-            and self.commission_end_customer_id != self.commercial_partner_id
-            and not self.commercial_partner_id.commission_is_integrator
-        ):
+        if self.commission_end_customer_id:
             self.commission_end_customer_id = False
 
-    def _check_end_customer(self):
-        """Los integradores no pueden facturar sin decir para quién.
+    def _normalize_end_customer(self):
+        """Un cliente final igual al de la factura no dice nada: se borra.
 
-        Solo se exige a ellos. Obligarlo en las 6.800 facturas directas sería
-        pedir que alguien repita el nombre del cliente en dos sitios, y un
-        campo que se rellena por inercia deja de significar nada.
+        Pasa al rellenarlo por inercia, y no es inofensivo: dejaría al cliente
+        marcado como integrador de sí mismo y a partir de ahí el campo sería
+        obligatorio en todas sus facturas sin motivo.
+        """
+        redundantes = self.filtered(
+            lambda m: (
+                m.commission_end_customer_id
+                and m.commission_end_customer_id.commercial_partner_id
+                == m.commercial_partner_id
+            )
+        )
+        if redundantes:
+            redundantes.commission_end_customer_id = False
+
+    def _check_end_customer(self):
+        """Quien ya facturó para terceros no vuelve a hacerlo sin decir para quién.
+
+        Se exige solo a los clientes de los que ya consta que facturan por
+        cuenta de otros, que es lo que los distingue. Pedirlo en las 6.800
+        facturas directas sería hacer repetir el nombre del cliente en dos
+        sitios, y un campo que se rellena por inercia deja de significar nada.
         """
         sin_cliente = self.filtered(
             lambda m: (
@@ -170,20 +187,66 @@ class AccountMove(models.Model):
             return
         raise UserError(
             "Falta el cliente final en %s.\n\n"
-            "%s está marcado como integrador, así que sus facturas tienen que "
-            "decir a qué cliente corresponde el servicio: es lo que permite "
-            "numerar el licenciamiento por cliente y abrir la facturación por "
-            "cliente final.\n\n"
-            "El campo «Cliente final» sale justo debajo del cliente."
+            "De %s ya consta que factura por cuenta de otros, así que sus "
+            "facturas tienen que decir a qué cliente corresponde el servicio: "
+            "es lo que permite numerar el licenciamiento por cliente y abrir "
+            "la facturación por cliente final.\n\n"
+            "El campo «Cliente final» sale justo debajo del cliente. Si esta "
+            "factura es para el propio %s, indíquelo ahí igualmente."
             % (
                 ", ".join(sin_cliente.mapped(lambda m: m.name or "la factura")),
                 ", ".join(set(sin_cliente.mapped("commercial_partner_id.name"))),
+                sin_cliente[:1].commercial_partner_id.name,
             )
         )
 
+    def _learn_integrators(self):
+        """Un cliente pasa a integrador la primera vez que factura para otro.
+
+        Es la propuesta de Xilean del 30-09-2026, y sustituye a marcarlos por
+        adelantado. Configurar la lista a mano tiene un fallo silencioso: un
+        integrador nuevo entra sin marcar, el campo no se le pide, sus
+        facturas salen sin cliente final y nadie se entera hasta que el conteo
+        de meses ya está mal. Nada avisa, porque no hay error: simplemente se
+        cuenta mal.
+
+        Deducirlo del propio uso no tiene ese fallo. La primera factura se
+        rellena porque quien la emite sabe para quién es; a partir de ahí lo
+        exige el sistema. Un integrador nuevo funciona el primer día sin que
+        nadie lo dé de alta.
+
+        Se aprende al **contabilizar**, no al teclear: un borrador no es un
+        hecho. Y no se desaprende solo —quien facturó para terceros una vez
+        puede volver a hacerlo—, pero la casilla se puede desmarcar a mano si
+        fue un error.
+        """
+        candidatos = self.filtered(
+            lambda m: (
+                m.move_type in ("out_invoice", "out_refund")
+                and m.commission_end_customer_id
+                and m.commission_end_customer_id.commercial_partner_id
+                != m.commercial_partner_id
+            )
+        ).commercial_partner_id
+        nuevos = candidatos.filtered(lambda p: not p.commission_is_integrator)
+        if not nuevos:
+            return
+        # sudo: quien factura no tiene por qué poder escribir en el contacto,
+        # y el dato que se guarda es un hecho de su propia factura.
+        nuevos.sudo().write({"commission_is_integrator": True})
+        _logger.info(
+            "account_custom: %s pasa(n) a integrador al facturar para un "
+            "cliente final distinto: %s",
+            len(nuevos),
+            ", ".join(nuevos.mapped("name")),
+        )
+
     def _post(self, soft=True):
+        self._normalize_end_customer()
         self._check_end_customer()
-        return super()._post(soft=soft)
+        res = super()._post(soft=soft)
+        self._learn_integrators()
+        return res
 
     # ------------------------------------------------------------------
     # Periodo del cliente

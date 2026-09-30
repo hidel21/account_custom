@@ -13,16 +13,25 @@ class ResPartner(models.Model):
     cliente a ojos del sistema: SINERGY salía por el mes 126 de licenciamiento
     cuando cada uno de sus clientes finales va por el suyo, y la facturación no
     se podía abrir por cliente final.
+
+    La marca no se mantiene a mano. La pone la primera factura contabilizada
+    que indique un cliente final distinto, de modo que un integrador nuevo
+    funcione el primer día sin que nadie lo dé de alta. Ver
+    ``account.move._learn_integrators``.
     """
 
     _inherit = "res.partner"
 
     commission_is_integrator = fields.Boolean(
         string="Integrador",
-        help="Marque a los clientes que facturan por cuenta de terceros.\n\n"
-        "En sus facturas el cliente final pasa a ser obligatorio, y es ese "
-        "cliente —no el integrador— el que cuenta para el periodo de "
-        "licenciamiento y para el desglose de facturación.",
+        help="Este cliente factura por cuenta de terceros, así que en sus "
+        "facturas el cliente final es obligatorio. Es ese cliente —no el "
+        "integrador— el que cuenta para el periodo de licenciamiento y para "
+        "el desglose de facturación.\n\n"
+        "Normalmente no hay que tocarla: se marca sola la primera vez que se "
+        "contabiliza una factura suya indicando un cliente final distinto. "
+        "Marcarla a mano sirve para exigirlo ya desde la primera factura; "
+        "desmarcarla, para deshacer un error.",
     )
 
     # Facturas en las que este contacto es el cliente final, se le facture a
@@ -36,7 +45,7 @@ class ResPartner(models.Model):
 
     @api.onchange("commission_is_integrator")
     def _onchange_commission_is_integrator(self):
-        """Avisa de lo que va a cambiar al marcar a alguien como integrador."""
+        """Avisa de lo que va a cambiar al marcarlo a mano."""
         if self.commission_is_integrator and self._origin.id:
             facturas = self.env["account.move"].search_count(
                 [

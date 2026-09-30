@@ -97,12 +97,15 @@
     </record>
 
 
-    <!-- El cliente final, donde de verdad se factura.
-         Estaba solo en la pestaña de comisiones, que las analistas no abren al
-         emitir. Un campo obligatorio escondido en otra pestaña no se rellena:
-         se tropieza con el aviso al contabilizar y hay que ir a buscarlo.
-         Aquí sale justo debajo del cliente, y solo cuando hace falta: en las
-         facturas directas no aparece y la pantalla queda como siempre. -->
+    <!-- El cliente final, justo debajo del cliente.
+         Se ofrece en TODAS las facturas de cliente, no solo en las de los
+         integradores conocidos. Es lo que permite que no haya que dar de alta
+         a nadie por adelantado: la primera factura de un integrador nuevo
+         encuentra el campo ahí y, al contabilizarla, el sistema aprende.
+         Si el campo solo apareciera en los ya marcados, la primera nunca se
+         podría rellenar y el descubrimiento no arrancaría jamás.
+         Vacío es lo normal y significa que el cliente final es el de la
+         factura, así que no estorba en las 6.800 directas. -->
     <record id="view_move_form_end_customer" model="ir.ui.view">
         <field name="name">account.move.form.end.customer</field>
         <field name="model">account.move</field>
@@ -111,14 +114,16 @@
             <field name="partner_id" position="after">
                 <field name="commission_partner_is_integrator" invisible="1" />
                 <field name="commission_end_customer_id"
-                       invisible="not commission_partner_is_integrator"
+                       invisible="move_type not in ('out_invoice', 'out_refund')"
                        required="commission_partner_is_integrator"
                        options="{'no_quick_create': True}"
                        context="{'default_is_company': True}"
-                       placeholder="¿Para qué cliente es este servicio?"
-                       help="Este cliente factura por cuenta de otros. Indique a
-                             quién se le presta el servicio: es lo que cuenta
-                             los meses de su licenciamiento." />
+                       placeholder="Solo si el servicio es para otro cliente"
+                       help="Cuando se factura a través de un integrador, a quién
+                             se le presta de verdad el servicio. Es ese cliente
+                             el que cuenta los meses de su licenciamiento.
+                             Vacío significa que el cliente final es el mismo de
+                             la factura, que es lo normal." />
             </field>
         </field>
     </record>
