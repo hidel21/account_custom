@@ -113,17 +113,23 @@
         <field name="arch" type="xml">
             <field name="partner_id" position="after">
                 <field name="commission_partner_is_integrator" invisible="1" />
-                <field name="commission_end_customer_id"
-                       invisible="move_type not in ('out_invoice', 'out_refund')"
-                       required="commission_partner_is_integrator"
-                       options="{'no_quick_create': True}"
-                       context="{'default_is_company': True}"
-                       placeholder="Solo si el servicio es para otro cliente"
-                       help="Cuando se factura a través de un integrador, a quién
-                             se le presta de verdad el servicio. Es ese cliente
-                             el que cuenta los meses de su licenciamiento.
-                             Vacío significa que el cliente final es el mismo de
-                             la factura, que es lo normal." />
+                <!-- El botón no es un adorno: un integrador casi nunca lo es en
+                     todas sus facturas, y obligar a buscar en el desplegable un
+                     nombre que ya está dos líneas más arriba es la clase de
+                     fricción que hace que la gente deje de rellenar el campo. -->
+                <label for="commission_end_customer_id"
+                       invisible="move_type not in ('out_invoice', 'out_refund')" />
+                <div class="o_row"
+                     invisible="move_type not in ('out_invoice', 'out_refund')">
+                    <field name="commission_end_customer_id" nolabel="1"
+                           required="commission_partner_is_integrator"
+                           options="{'no_quick_create': True}"
+                           context="{'default_is_company': True}"
+                           placeholder="¿Para quién es este servicio?" />
+                    <button name="action_end_customer_is_partner" type="object"
+                            string="Es el mismo cliente" class="btn-link"
+                            invisible="commission_end_customer_id or not partner_id" />
+                </div>
             </field>
         </field>
     </record>

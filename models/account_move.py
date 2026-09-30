@@ -61,13 +61,13 @@ class AccountMove(models.Model):
         index=True,
         tracking=True,
         check_company=False,
-        help="A quién se le presta de verdad el servicio, cuando no es el "
-        "mismo al que se le factura.\n\n"
-        "En las facturas a un integrador es obligatorio: es este cliente, y "
-        "no el integrador, el que cuenta para el periodo de licenciamiento y "
-        "el que agrupa la facturación.\n\n"
-        "Dejarlo vacío significa que el cliente final es el propio cliente de "
-        "la factura.",
+        help="Para quién es el servicio que se está facturando.\n\n"
+        "En las facturas de un cliente que alguna vez ha facturado por cuenta "
+        "de otros es obligatorio responderlo, porque no se puede dar por "
+        "supuesto: puede ser para un tercero o para él mismo. Si es para él "
+        "mismo, el botón «Es el mismo cliente» lo rellena.\n\n"
+        "Es este cliente —y no el intermediario— el que cuenta para el "
+        "periodo de licenciamiento y el que agrupa la facturación.",
     )
 
     commission_partner_is_integrator = fields.Boolean(
@@ -151,22 +151,20 @@ class AccountMove(models.Model):
         if self.commission_end_customer_id:
             self.commission_end_customer_id = False
 
-    def _normalize_end_customer(self):
-        """Un cliente final igual al de la factura no dice nada: se borra.
+    def action_end_customer_is_partner(self):
+        """«El servicio es para el propio cliente de la factura.»
 
-        Pasa al rellenarlo por inercia, y no es inofensivo: dejaría al cliente
-        marcado como integrador de sí mismo y a partir de ahí el campo sería
-        obligatorio en todas sus facturas sin motivo.
+        Un integrador casi nunca lo es en todas sus facturas. IDEAS CONTROL
+        factura para DHL y para Crepes & Waffles, pero también compra para sí
+        mismo, y esas facturas suyas son tan legítimas como las otras.
+
+        Así que el campo no pregunta «¿a través de quién?» sino «¿para quién?»,
+        y responder «para él mismo» es una respuesta completa. Este botón la
+        da en un clic, para no obligar a buscar en el desplegable un nombre que
+        ya está escrito dos líneas más arriba.
         """
-        redundantes = self.filtered(
-            lambda m: (
-                m.commission_end_customer_id
-                and m.commission_end_customer_id.commercial_partner_id
-                == m.commercial_partner_id
-            )
-        )
-        if redundantes:
-            redundantes.commission_end_customer_id = False
+        for move in self:
+            move.commission_end_customer_id = move.commercial_partner_id
 
     def _check_end_customer(self):
         """Quien ya facturó para terceros no vuelve a hacerlo sin decir para quién.
@@ -187,12 +185,13 @@ class AccountMove(models.Model):
             return
         raise UserError(
             "Falta el cliente final en %s.\n\n"
-            "De %s ya consta que factura por cuenta de otros, así que sus "
-            "facturas tienen que decir a qué cliente corresponde el servicio: "
-            "es lo que permite numerar el licenciamiento por cliente y abrir "
-            "la facturación por cliente final.\n\n"
-            "El campo «Cliente final» sale justo debajo del cliente. Si esta "
-            "factura es para el propio %s, indíquelo ahí igualmente."
+            "De %s ya consta que a veces factura por cuenta de otros, así que "
+            "sus facturas tienen que decir para quién es el servicio. No se "
+            "está dando por hecho que esta lo sea: se está preguntando.\n\n"
+            "El campo «Cliente final» sale justo debajo del cliente:\n"
+            "  • Si el servicio es para otro, elíjalo ahí.\n"
+            "  • Si es para el propio %s, pulse «Es el mismo cliente», que "
+            "está al lado del campo."
             % (
                 ", ".join(sin_cliente.mapped(lambda m: m.name or "la factura")),
                 ", ".join(set(sin_cliente.mapped("commercial_partner_id.name"))),
@@ -219,6 +218,11 @@ class AccountMove(models.Model):
         hecho. Y no se desaprende solo —quien facturó para terceros una vez
         puede volver a hacerlo—, pero la casilla se puede desmarcar a mano si
         fue un error.
+
+        Solo cuenta el cliente final **distinto**: una factura que un cliente
+        se emite a sí mismo no lo convierte en integrador. Por eso ser
+        integrador y ser cliente directo no se excluyen, que es el caso de
+        IDEAS CONTROL y de la mayoría de ellos.
         """
         candidatos = self.filtered(
             lambda m: (
@@ -242,7 +246,6 @@ class AccountMove(models.Model):
         )
 
     def _post(self, soft=True):
-        self._normalize_end_customer()
         self._check_end_customer()
         res = super()._post(soft=soft)
         self._learn_integrators()
