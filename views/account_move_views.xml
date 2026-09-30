@@ -28,6 +28,8 @@
                              una factura a SINERGY dice «mes 3». -->
                         <field name="commission_end_customer_id" readonly="1"
                                placeholder="El mismo cliente de la factura"/>
+                        <field name="commission_direct_customer" readonly="1"
+                               invisible="not commission_direct_customer"/>
                         <field name="commission_sequence" readonly="1"/>
                         <field name="commission_client_year" readonly="1"/>
                     </group>
@@ -122,13 +124,20 @@
                 <div class="o_row"
                      invisible="move_type not in ('out_invoice', 'out_refund')">
                     <field name="commission_end_customer_id" nolabel="1"
-                           required="commission_partner_is_integrator"
+                           required="commission_partner_is_integrator and not commission_direct_customer"
+                           readonly="commission_direct_customer"
                            options="{'no_quick_create': True}"
                            context="{'default_is_company': True}"
                            placeholder="¿Para quién es este servicio?" />
-                    <button name="action_end_customer_is_partner" type="object"
-                            string="Es el mismo cliente" class="btn-link"
-                            invisible="commission_end_customer_id or not partner_id" />
+                    <!-- La otra respuesta, en un clic y sin guardar el
+                         borrador: con el campo vacío el formulario no deja
+                         confirmar, y un botón de objeto obliga a guardar
+                         antes de poder pulsarlo. -->
+                    <field name="commission_direct_customer" nolabel="1"
+                           invisible="commission_end_customer_id" />
+                    <label for="commission_direct_customer"
+                           string="Es para el propio cliente"
+                           invisible="commission_end_customer_id" />
                 </div>
             </field>
         </field>

@@ -70,6 +70,16 @@ class AccountMove(models.Model):
         "periodo de licenciamiento y el que agrupa la facturación.",
     )
 
+    commission_direct_customer = fields.Boolean(
+        string="Cliente directo",
+        copy=False,
+        help="El servicio de esta factura es para el propio cliente, no para "
+        "un tercero.\n\n"
+        "Marcarla es la otra respuesta posible a «Cliente final»: un cliente "
+        "que a veces factura por cuenta de otros no siempre lo hace, y hay que "
+        "poder decir que esta vez no.",
+    )
+
     commission_partner_is_integrator = fields.Boolean(
         string="El cliente es integrador",
         related="commercial_partner_id.commission_is_integrator",
@@ -126,7 +136,11 @@ class AccountMove(models.Model):
     # Cliente final
     # ------------------------------------------------------------------
 
-    @api.depends("commission_end_customer_id", "commercial_partner_id")
+    @api.depends(
+        "commission_end_customer_id",
+        "commission_direct_customer",
+        "commercial_partner_id",
+    )
     def _compute_commission_client_id(self):
         """Un solo campo que responde «¿de quién es esta factura?».
 
@@ -148,23 +162,35 @@ class AccountMove(models.Model):
         lo notaría. Se limpia siempre, también al duplicar una factura y
         cambiarle el destinatario.
         """
-        if self.commission_end_customer_id:
+        if self.commission_end_customer_id or self.commission_direct_customer:
             self.commission_end_customer_id = False
+            self.commission_direct_customer = False
 
     def action_end_customer_is_partner(self):
-        """«El servicio es para el propio cliente de la factura.»
+        """Pone el cliente final igual al cliente de la factura.
 
-        Un integrador casi nunca lo es en todas sus facturas. IDEAS CONTROL
-        factura para DHL y para Crepes & Waffles, pero también compra para sí
-        mismo, y esas facturas suyas son tan legítimas como las otras.
+        Lo usaba un botón que la casilla «Es para el propio cliente» sustituyó:
+        un botón de objeto obliga a guardar el borrador antes de poder pulsarlo,
+        y con el campo obligatorio vacío el formulario ni siquiera deja llegar
+        ahí.
 
-        Así que el campo no pregunta «¿a través de quién?» sino «¿para quién?»,
-        y responder «para él mismo» es una respuesta completa. Este botón la
-        da en un clic, para no obligar a buscar en el desplegable un nombre que
-        ya está escrito dos líneas más arriba.
+        Se conserva porque la vista anterior sigue en la base mientras Odoo
+        valida la nueva, y quitarlo rompe la actualización. Además es un
+        ayudante razonable para automatizaciones.
         """
         for move in self:
             move.commission_end_customer_id = move.commercial_partner_id
+
+    @api.onchange("commission_direct_customer")
+    def _onchange_commission_direct_customer(self):
+        """Las dos respuestas se excluyen: o es para otro, o es para él."""
+        if self.commission_direct_customer:
+            self.commission_end_customer_id = False
+
+    @api.onchange("commission_end_customer_id")
+    def _onchange_commission_end_customer_id(self):
+        if self.commission_end_customer_id:
+            self.commission_direct_customer = False
 
     def _check_end_customer(self):
         """Quien ya facturó para terceros no vuelve a hacerlo sin decir para quién.
@@ -179,6 +205,7 @@ class AccountMove(models.Model):
                 m.move_type in ("out_invoice", "out_refund")
                 and m.commercial_partner_id.commission_is_integrator
                 and not m.commission_end_customer_id
+                and not m.commission_direct_customer
             )
         )
         if not sin_cliente:
@@ -188,10 +215,9 @@ class AccountMove(models.Model):
             "De %s ya consta que a veces factura por cuenta de otros, así que "
             "sus facturas tienen que decir para quién es el servicio. No se "
             "está dando por hecho que esta lo sea: se está preguntando.\n\n"
-            "El campo «Cliente final» sale justo debajo del cliente:\n"
-            "  • Si el servicio es para otro, elíjalo ahí.\n"
-            "  • Si es para el propio %s, pulse «Es el mismo cliente», que "
-            "está al lado del campo."
+            "Debajo del cliente hay dos formas de responder:\n"
+            "  • Si el servicio es para otro, elíjalo en «Cliente final».\n"
+            "  • Si es para el propio %s, marque la casilla «Cliente directo»."
             % (
                 ", ".join(sin_cliente.mapped(lambda m: m.name or "la factura")),
                 ", ".join(set(sin_cliente.mapped("commercial_partner_id.name"))),
