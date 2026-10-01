@@ -153,8 +153,42 @@ class InvoiceCommissionLine(models.Model):
                 aplicables |= reglas.parameter_id
             record.available_param_ids = aplicables
 
+    def _historial_de_parametros(self):
+        """Con qué parámetro se le venía facturando cada producto a cada cliente.
+
+        Devuelve {(cliente, producto): {parámetro: veces}}, en una sola
+        consulta para todo el lote: preguntarlo fila a fila serían cientos de
+        búsquedas en una lista de comisiones.
+
+        Se mira el cliente a efectos de comisión —el final si lo hay— porque es
+        el que define la relación comercial, y se excluyen las de Borrador, que
+        todavía no son nada.
+        """
+        clientes = self.mapped('invoice_id.commission_client_id').ids
+        if not clientes:
+            return {}
+        self.env.cr.execute(
+            """
+            SELECT m.commission_client_id, d.product_id, d.parameter_id,
+                   COUNT(*)
+              FROM invoice_commission_detail d
+              JOIN invoice_commission_line l ON l.id = d.commission_line_id
+              JOIN account_move m ON m.id = l.invoice_id
+             WHERE m.commission_client_id IN %s
+               AND d.product_id IS NOT NULL
+               AND d.parameter_id IS NOT NULL
+               AND l.state <> 'draft'
+          GROUP BY 1, 2, 3
+            """,
+            (tuple(clientes),),
+        )
+        historial = {}
+        for cliente, producto, parametro, veces in self.env.cr.fetchall():
+            historial.setdefault((cliente, producto), {})[parametro] = veces
+        return historial
+
     @api.depends('params_ids', 'available_param_ids', 'client_year', 'state',
-                 'detail_ids.base_amount',
+                 'detail_ids.base_amount', 'detail_ids.parameter_id',
                  'invoice_id.invoice_line_ids.analytic_distribution')
     def _compute_param_alert(self):
         """Contrasta los parámetros elegidos con el año del cliente.
@@ -169,6 +203,10 @@ class InvoiceCommissionLine(models.Model):
         conceptos_margen = Parameter._margin_concepts()
         plantillas_margen = self.env['product.commission.line'].search(
             [('parameter_id', 'in', conceptos_margen.ids)]).product_tmpl_id
+
+        # El histórico cuesta una consulta; en un listado largo no compensa y
+        # el resto de avisos siguen saliendo igual.
+        historial = self._historial_de_parametros() if len(self) <= 400 else {}
 
         for line in self:
             year = line.client_year
@@ -230,6 +268,44 @@ class InvoiceCommissionLine(models.Model):
                         line.department_id.name or 'ese departamento',
                         'ese parámetro' if len(sin_tarifa) == 1 else 'esos parámetros',
                         ', '.join(sin_tarifa.mapped('name'))))
+
+            # El mismo cliente, el mismo producto y dos tarifas distintas.
+            #
+            # Es el error que costó 1.126.550,65 en la nómina de septiembre de
+            # Óscar: a CHALLENGER se le facturó «Licenciamiento Time» tres
+            # veces, dos con el parámetro del 10% y una con el del 1%, y nada
+            # lo delataba porque el importe resultante es perfectamente
+            # plausible. Hay tres parámetros «Año 1» que se diferencian en un
+            # espacio y en el porcentaje, así que equivocarse es fácil.
+            #
+            # No se impide: cambiar de tarifa a un cliente es legítimo. Lo que
+            # no es legítimo es hacerlo sin darse cuenta.
+            if historial:
+                cliente = line.invoice_id.commission_client_id
+                discrepancias = []
+                for detalle in line.detail_ids:
+                    propio = detalle.parameter_id
+                    if not propio or not detalle.product_id:
+                        continue
+                    usos = historial.get((cliente.id, detalle.product_id.id), {})
+                    otros = Parameter.browse(
+                        [i for i in usos if i != propio.id]
+                    ).filtered(lambda p: p.concept == propio.concept)
+                    if not otros:
+                        continue
+                    discrepancias.append(
+                        "«%s» se le viene facturando con %s, y aquí lleva "
+                        "«%s»" % (
+                            detalle.product_id.name,
+                            ' y '.join(
+                                '«%s» en %s' % (
+                                    o.name,
+                                    "1 factura" if usos[o.id] == 1
+                                    else "%s facturas" % usos[o.id])
+                                for o in otros),
+                            propio.name))
+                for texto in discrepancias[:2]:
+                    avisos.append(texto + ". Revise cuál corresponde.")
 
             if len(con_condicion) > 1:
                 # Es el caso real detectado: las reglas no se excluyen, se
