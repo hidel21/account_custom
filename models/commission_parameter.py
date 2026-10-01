@@ -377,3 +377,73 @@ class CommissionParameter(models.Model):
         if not origen or not currency or origen == currency:
             return self.minimum_amount
         return origen._convert(self.minimum_amount, currency, company, date)
+
+    # ------------------------------------------------------------------
+    # El porcentaje, a la vista
+    # ------------------------------------------------------------------
+    # Tres parámetros se llaman «Año 1» y aplican 1%, 5% y 10%. El nombre no lo
+    # dice, así que al elegir en el desplegable no hay forma de saber cuál es
+    # cuál: en septiembre eso costó 1.126.550,65 en una sola nómina.
+    #
+    # Se resuelve donde ocurre el error, que es el momento de elegir: el
+    # nombre que se ve en cualquier desplegable, etiqueta o lista lleva la
+    # tarifa detrás. Los nombres guardados no se tocan, así que nada de lo que
+    # ya existe cambia de identidad.
+
+    @api.model
+    def _tarifas_por_parametro(self, ids=None):
+        """Las tarifas distintas que aplica cada parámetro, como texto.
+
+        Una consulta para todo el lote: ``display_name`` se calcula cada vez
+        que se pinta un desplegable, así que no puede costar una búsqueda por
+        fila.
+        """
+        if not ids:
+            return {}
+        self.env.cr.execute(
+            """
+            SELECT parameter_id, calculation_method, percentage
+              FROM product_commission_line
+             WHERE parameter_id IN %s
+          GROUP BY 1, 2, 3
+            """,
+            (tuple(ids),),
+        )
+        crudo = {}
+        for parametro, metodo, porcentaje in self.env.cr.fetchall():
+            crudo.setdefault(parametro, set()).add(
+                "monto fijo" if metodo == "fixed" else porcentaje or 0.0
+            )
+
+        etiquetas = {}
+        for parametro, valores in crudo.items():
+            numeros = sorted(v for v in valores if not isinstance(v, str))
+            partes = [
+                ("%g" % v).replace(".", ",") + "%" for v in numeros if v
+            ]
+            if "monto fijo" in valores:
+                partes.append("monto fijo")
+            if partes:
+                etiquetas[parametro] = " · ".join(partes)
+        return etiquetas
+
+    @api.depends("name")
+    def _compute_display_name(self):
+        etiquetas = self._tarifas_por_parametro(self.ids)
+        for registro in self:
+            tarifa = etiquetas.get(registro.id)
+            registro.display_name = (
+                "%s  ·  %s" % (registro.name, tarifa) if tarifa else registro.name
+            )
+
+    rate_summary = fields.Char(
+        string="Tarifa",
+        compute="_compute_rate_summary",
+        help="Porcentajes que aplica este parámetro en las reglas de producto "
+        "que lo usan. Si salen varios, es que no tiene una tarifa única.",
+    )
+
+    def _compute_rate_summary(self):
+        etiquetas = self._tarifas_por_parametro(self.ids)
+        for registro in self:
+            registro.rate_summary = etiquetas.get(registro.id) or "sin tarifa"

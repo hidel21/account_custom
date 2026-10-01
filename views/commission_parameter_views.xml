@@ -11,6 +11,7 @@
             </field>
             <field name="name" position="after">
                 <field name="concept" />
+                <field name="rate_summary" optional="show" />
                 <field name="payment_frequency" optional="show" />
                 <field name="payment_interval" optional="hide"
                     column_invisible="False" />
@@ -33,6 +34,10 @@
             <xpath expr="//field[@name='name']" position="after">
                 <group>
                     <field name="concept" />
+                    <!-- La tarifa, junto al concepto: es lo primero que hay
+                         que ver al abrir un parámetro, y lo que distingue a
+                         los tres «Año 1» entre sí. -->
+                    <field name="rate_summary" />
                     <field name="payment_frequency" />
                     <field name="payment_interval"
                         invisible="payment_frequency != 'custom'"

@@ -44,6 +44,7 @@
                 <field name="commission_base" width="12%" readonly="1" optional="show"/>
                 <field name="effective_percentage" width="8%" readonly="1" optional="show"/>
                 <field name="percentage_summary" width="15%" readonly="1" optional="show"/>
+                <field name="param_rate_preview" width="18%" readonly="1" optional="show"/>
                 <field name="param_suggestion" width="15%" readonly="1" optional="hide"/>
                 <field name="param_alert" width="20%" readonly="1" optional="show"
                        decoration-warning="param_alert"/>

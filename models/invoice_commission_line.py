@@ -96,6 +96,52 @@ class InvoiceCommissionLine(models.Model):
         help="Avisa, sin impedir nada, cuando los parámetros elegidos no "
              "encajan con el año de relación del cliente.")
 
+    param_rate_preview = fields.Char(
+        string='Tarifa a aplicar',
+        compute='_compute_param_rate_preview',
+        help="Qué porcentaje van a aplicar los parámetros elegidos SOBRE LOS "
+             "PRODUCTOS DE ESTA FACTURA y para el departamento de esta "
+             "persona.\n\n"
+             "Es más preciso que la tarifa que acompaña al nombre del "
+             "parámetro: esa son todas las que tiene, y esta es la que de "
+             "verdad va a salir aquí. Se ve antes de pulsar Compute.")
+
+    @api.depends('params_ids', 'employee_id',
+                 'invoice_id.invoice_line_ids.product_id')
+    def _compute_param_rate_preview(self):
+        """La tarifa que de verdad se va a aplicar en esta factura.
+
+        El nombre del parámetro lleva detrás todas sus tarifas, que puede ser
+        más de una —«Licenciamiento Software - Año 1» aplica 1%, 2% o 5% según
+        el producto—. Aquí se acota a los productos de esta factura y al
+        departamento de esta persona, que es lo único que va a contar cuando
+        se calcule.
+        """
+        Regla = self.env['product.commission.line'].sudo()
+        for line in self:
+            if not line.params_ids:
+                line.param_rate_preview = False
+                continue
+            plantillas = line.invoice_id.invoice_line_ids.product_id.product_tmpl_id
+            compania = line.invoice_id.company_id
+            partes = []
+            for parametro in line.params_ids:
+                reglas = Regla.search([
+                    ('parameter_id', '=', parametro.id),
+                    ('product_tmpl_id', 'in', plantillas.ids),
+                    ('department_id', '=', line.employee_id.department_id.id),
+                ]).filtered(lambda r: not r.company_id or r.company_id == compania)
+                if not reglas:
+                    partes.append("%s: sin tarifa aquí" % parametro.name)
+                    continue
+                tarifas = sorted({
+                    "monto fijo" if r.calculation_method == 'fixed'
+                    else ("%g" % (r.percentage or 0)).replace('.', ',') + "%"
+                    for r in reglas
+                })
+                partes.append("%s: %s" % (parametro.name, " · ".join(tarifas)))
+            line.param_rate_preview = " | ".join(partes) or False
+
     param_suggestion = fields.Char(
         string='Sugerencia',
         compute='_compute_param_alert',
@@ -435,9 +481,12 @@ class InvoiceCommissionLine(models.Model):
             return {
                 'warning': {
                     'title': "Revise los parámetros",
-                    'message': self.param_alert + (
-                        "\n\nSugerencia: %s" % self.param_suggestion
-                        if self.param_suggestion else ''),
+                    'message': (
+                        ("Va a aplicar %s.\n\n" % self.param_rate_preview
+                         if self.param_rate_preview else '')
+                        + self.param_alert
+                        + ("\n\nSugerencia: %s" % self.param_suggestion
+                           if self.param_suggestion else '')),
                 },
             }
 

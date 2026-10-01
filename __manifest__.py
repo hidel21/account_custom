@@ -34,7 +34,7 @@ Aquí se añade:
     "author": "Hidelberg Martinez",
     "website": "https://intelli-next.com",
     "category": "Accounting/Accounting",
-    "version": "18.0.6.0.0",
+    "version": "18.0.6.1.0",
     "license": "LGPL-3",
     "depends": [
         "account",
