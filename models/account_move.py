@@ -3,7 +3,6 @@ import logging
 from dateutil.relativedelta import relativedelta
 
 from odoo import api, fields, models
-from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -192,13 +191,18 @@ class AccountMove(models.Model):
         if self.commission_end_customer_id:
             self.commission_direct_customer = False
 
-    def _check_end_customer(self):
-        """Quien ya facturó para terceros no vuelve a hacerlo sin decir para quién.
+    def _avisar_sin_cliente_final(self):
+        """Deja constancia de la factura que se publica sin cliente final.
 
-        Se exige solo a los clientes de los que ya consta que facturan por
-        cuenta de otros, que es lo que los distingue. Pedirlo en las 6.800
-        facturas directas sería hacer repetir el nombre del cliente en dos
-        sitios, y un campo que se rellena por inercia deja de significar nada.
+        No bloquea, y es deliberado. Se intentó exigirlo —campo obligatorio y
+        error al publicar— y el remedio salió peor que la enfermedad:
+        facturas que no se podían confirmar por un campo que a veces ni
+        siquiera estaba a la vista. Quien factura decide.
+
+        Lo que queda es el rastro en el registro de la factura, para que el
+        cierre de comisiones pueda buscar después las que falten en lugar de
+        enterarse cuando el conteo de meses ya está mal. El filtro de
+        «Cliente final» en la lista de facturas sirve para lo mismo.
         """
         sin_cliente = self.filtered(
             lambda m: (
@@ -208,22 +212,15 @@ class AccountMove(models.Model):
                 and not m.commission_direct_customer
             )
         )
-        if not sin_cliente:
-            return
-        raise UserError(
-            "Falta el cliente final en %s.\n\n"
-            "De %s ya consta que a veces factura por cuenta de otros, así que "
-            "sus facturas tienen que decir para quién es el servicio. No se "
-            "está dando por hecho que esta lo sea: se está preguntando.\n\n"
-            "Debajo del cliente hay dos formas de responder:\n"
-            "  • Si el servicio es para otro, elíjalo en «Cliente final».\n"
-            "  • Si es para el propio %s, marque la casilla «Cliente directo»."
-            % (
-                ", ".join(sin_cliente.mapped(lambda m: m.name or "la factura")),
-                ", ".join(set(sin_cliente.mapped("commercial_partner_id.name"))),
-                sin_cliente[:1].commercial_partner_id.name,
+        for move in sin_cliente:
+            move.message_post(
+                body=(
+                    "Publicada sin cliente final. De %s consta que a veces "
+                    "factura por cuenta de otros, así que puede que a esta le "
+                    "falte decir para quién es el servicio."
+                    % move.commercial_partner_id.name
+                )
             )
-        )
 
     def _learn_integrators(self):
         """Un cliente pasa a integrador la primera vez que factura para otro.
@@ -272,9 +269,12 @@ class AccountMove(models.Model):
         )
 
     def _post(self, soft=True):
-        self._check_end_customer()
         res = super()._post(soft=soft)
+        # El aprendizaje va antes del aviso: una factura que acaba de
+        # convertir a su cliente en integrador lo hizo porque sí trae cliente
+        # final, así que nunca se avisa de ella.
         self._learn_integrators()
+        self._avisar_sin_cliente_final()
         return res
 
     # ------------------------------------------------------------------
