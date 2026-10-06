@@ -124,8 +124,16 @@
                        invisible="move_type not in ('out_invoice', 'out_refund')" />
                 <div class="o_row"
                      invisible="move_type not in ('out_invoice', 'out_refund')">
+                    <!-- El tipo de documento vuelve a aparecer aquí, aunque el
+                         div que envuelve al campo ya lo mire: ocultar el
+                         contenedor no desactiva el `required` del hijo, y el
+                         validador del cliente web lo sigue evaluando. Sin esta
+                         condición, una factura de PROVEEDOR a alguien que
+                         además es integrador (SINERGY & LOWELLS es cliente y
+                         proveedor a la vez) se queda sin poder confirmar,
+                         pidiendo un cliente final que ni siquiera se ve. -->
                     <field name="commission_end_customer_id" nolabel="1"
-                           required="commission_partner_is_integrator and not commission_direct_customer"
+                           required="move_type in ('out_invoice', 'out_refund') and commission_partner_is_integrator and not commission_direct_customer"
                            readonly="commission_direct_customer"
                            options="{'no_quick_create': True}"
                            context="{'default_is_company': True}"
