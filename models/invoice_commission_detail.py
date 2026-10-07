@@ -112,11 +112,20 @@ class InvoiceCommissionDetail(models.Model):
         related='commission_line_id.department_id',
         store=True)
 
+    # El 'cascade' no es cosmético. Sin él Odoo deja el valor por defecto de
+    # un relacionado almacenado, que es 'set null', y entonces borrar una
+    # factura dispara dos reglas a la vez sobre esta misma fila: la línea de
+    # comisión se va en cascada —y el detalle con ella— mientras este campo
+    # pide ponerse a nulo. Poner a nulo es una actualización, y al actualizar
+    # la fila PostgreSQL revisa de nuevo sus otras claves: para entonces la
+    # línea ya no existe y revienta la transacción entera. El resultado era
+    # que ninguna factura con comisiones se podía borrar.
     invoice_id = fields.Many2one(
         comodel_name='account.move',
         string='Factura',
         related='commission_line_id.invoice_id',
         store=True,
+        ondelete='cascade',
         index=True)
 
     partner_id = fields.Many2one(
